@@ -1,0 +1,15 @@
+import { TweeqKeyScope } from "bridge.slint";
+import { TweeqTooltipLayer } from "tooltip.slint";
+
+// Optional window-level wiring. The host binds modal-active to its dialogs and
+// guards host-level actions (including native menu shortcuts) with this state.
+export component TweeqRoot inherits TweeqKeyScope {
+    in property <bool> modal-active;
+    out property <bool> shortcuts-allowed: !modal-active;
+    changed modal-active => { root.reset-held-keys(); }
+    @children
+    TweeqTooltipLayer {
+        width: root.width; height: root.height;
+        visible: !root.modal-active;
+    }
+}

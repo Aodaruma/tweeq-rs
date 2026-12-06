@@ -1,0 +1,13 @@
+export component TweeqSearchInput inherits TextInput {
+    out property <bool> composing: self.preedit-text != "";
+    single-line: true;
+    font-family: "Geist";
+}
+
+export component TweeqSearchResults inherits Flickable {
+    content-width: self.width;
+    public function reveal(row: int, row-height: length) {
+        let top = row * row-height;
+        self.content-y = min(0px, max(-top, min(self.content-y, self.height - top - row-height)));
+    }
+}

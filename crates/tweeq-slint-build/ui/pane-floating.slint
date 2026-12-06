@@ -1,0 +1,203 @@
+import { TweeqStyle, TweeqPalette } from "style.slint";
+import { TweeqPaneRect } from "pane-split.slint";
+import { TweeqTooltip } from "tooltip.slint";
+
+export enum TweeqFloatingAnchor {
+    maximized, top, left-top, left, left-bottom, bottom, right-bottom, right, right-top
+}
+
+export struct TweeqFloatingPosition {
+    anchor: TweeqFloatingAnchor,
+    width: length,
+    height: length,
+    width-minimized: bool,
+    height-minimized: bool,
+}
+
+struct ResizeEdge { x: int, y: int }
+
+export component TweeqPaneFloating inherits Rectangle {
+    in property <string> title: "Floating pane";
+    in property <bool> light: true;
+    in property <bool> enabled: true;
+    in property <length> titlebar-inset;
+    in property <TweeqFloatingPosition> position: { anchor: TweeqFloatingAnchor.right-top, width: 400px, height: 400px };
+    out property <TweeqPaneRect> bounds: { x: frame.x, y: frame.y, width: frame.width, height: frame.height };
+    out property <length> body-width: max(0px, frame.width - 2px);
+    out property <length> body-height: max(0px, frame.height - 29px);
+    out property <bool> body-visible: root.visible && !minimized && frame.width > 2px && frame.height > 29px;
+    out property <bool> resizing;
+    callback resize-started(TweeqFloatingPosition);
+    callback resize-changed(TweeqFloatingPosition);
+    callback resize-finished(TweeqFloatingPosition);
+    callback resize-cancelled(TweeqFloatingPosition);
+    private property <TweeqFloatingPosition> before;
+    private property <TweeqFloatingPosition> draft;
+    private property <TweeqFloatingPosition> shown: resizing ? draft : position;
+    private property <TweeqPaneRect> start-bounds;
+    private property <Point> start-pointer;
+    private property <ResizeEdge> active-edge;
+    private property <length> inset: clamp(titlebar-inset, 0px, self.height);
+    private property <length> available-height: max(0px, self.height - inset);
+    private property <bool> minimized: shown.width-minimized || shown.height-minimized;
+    private property <TweeqPalette> palette: TweeqStyle.palette(root.light);
+
+    // A zero side fills that axis; otherwise the anchored edge stays fixed.
+    pure function x-side(anchor: TweeqFloatingAnchor) -> int {
+        return anchor == TweeqFloatingAnchor.left || anchor == TweeqFloatingAnchor.left-top || anchor == TweeqFloatingAnchor.left-bottom ? -1
+            : anchor == TweeqFloatingAnchor.right || anchor == TweeqFloatingAnchor.right-top || anchor == TweeqFloatingAnchor.right-bottom ? 1 : 0;
+    }
+    pure function y-side(anchor: TweeqFloatingAnchor) -> int {
+        return anchor == TweeqFloatingAnchor.top || anchor == TweeqFloatingAnchor.left-top || anchor == TweeqFloatingAnchor.right-top ? -1
+            : anchor == TweeqFloatingAnchor.bottom || anchor == TweeqFloatingAnchor.left-bottom || anchor == TweeqFloatingAnchor.right-bottom ? 1 : 0;
+    }
+    pure function anchor(x: int, y: int) -> TweeqFloatingAnchor {
+        return y < 0 ? (x < 0 ? TweeqFloatingAnchor.left-top : x > 0 ? TweeqFloatingAnchor.right-top : TweeqFloatingAnchor.top)
+             : y > 0 ? (x < 0 ? TweeqFloatingAnchor.left-bottom : x > 0 ? TweeqFloatingAnchor.right-bottom : TweeqFloatingAnchor.bottom)
+             : x < 0 ? TweeqFloatingAnchor.left : x > 0 ? TweeqFloatingAnchor.right : TweeqFloatingAnchor.maximized;
+    }
+    pure function available-edge(edge: ResizeEdge) -> bool {
+        return (edge.x == 0 || edge.x != x-side(position.anchor)) && (edge.y == 0 || edge.y != y-side(position.anchor));
+    }
+    pure function same(a: TweeqFloatingPosition, b: TweeqFloatingPosition) -> bool {
+        return a.anchor == b.anchor && a.width == b.width && a.height == b.height &&
+            a.width-minimized == b.width-minimized && a.height-minimized == b.height-minimized;
+    }
+    pure function owns-resize(edge: ResizeEdge) -> bool {
+        return resizing && edge.x == active-edge.x && edge.y == active-edge.y;
+    }
+    function begin(edge: ResizeEdge, pointer: Point) {
+        if !resizing {
+            keys.focus();
+            before = position;
+            draft = before;
+            start-bounds = bounds;
+            start-pointer = pointer;
+            active-edge = edge;
+            resizing = true;
+            resize-started(before);
+        }
+    }
+    function update(edge: ResizeEdge, pointer: Point) {
+        if !owns-resize(edge) { return; }
+        let dx = edge.x * (pointer.x - start-pointer.x);
+        let dy = edge.y * (pointer.y - start-pointer.y);
+        let sw = max(0px, start-bounds.width + dx);
+        let sh = max(0px, start-bounds.height + dy);
+        let horizontal = edge.x != 0 && dx != 0px && root.width > 90px;
+        let vertical = edge.y != 0 && dy != 0px && root.available-height > 90px;
+        let x = horizontal ? (sw >= root.width - 12px ? 0 : -edge.x) : x-side(before.anchor);
+        let y = vertical ? (sh >= root.available-height - 12px ? 0 : -edge.y) : y-side(before.anchor);
+        let mw = horizontal ? x != 0 && sw <= 90px : before.width-minimized;
+        let mh = vertical ? y != 0 && sh <= 90px : before.height-minimized;
+        let next = {
+            anchor: anchor(x, y),
+            width: horizontal && x != 0 && !mw ? sw : before.width,
+            height: vertical && y != 0 && !mh ? sh : before.height,
+            width-minimized: mw, height-minimized: mh,
+        };
+        if !same(next, draft) { draft = next; resize-changed(next); }
+    }
+    function finish() {
+        if resizing {
+            let result = draft;
+            resizing = false;
+            resize-finished(result);
+        }
+    }
+    public function cancel-resize() {
+        if resizing { resizing = false; resize-cancelled(before); }
+    }
+    public function restore() {
+        if !resizing && enabled && (position.width-minimized || position.height-minimized) {
+            let old = position;
+            let next = { anchor: old.anchor, width: old.width, height: old.height };
+            resize-started(old);
+            resize-finished(next);
+        }
+    }
+    changed position => { cancel-resize(); }
+    changed width => { cancel-resize(); }
+    changed available-height => { cancel-resize(); }
+    changed enabled => { if !enabled { cancel-resize(); } }
+    changed visible => { if !root.visible { cancel-resize(); } }
+    changed body-visible => { if !body-visible && root.visible && minimized && enabled { keys.focus(); } }
+
+    frame := Rectangle {
+        x: root.x-side(root.shown.anchor) > 0 ? root.width - self.width : 0px;
+        y: root.y-side(root.shown.anchor) > 0 ? root.height - self.height : root.inset;
+        width: root.x-side(root.shown.anchor) == 0 ? root.width
+            : min(root.width, root.shown.width-minimized ? 24px : max(0px, root.shown.width));
+        height: root.y-side(root.shown.anchor) == 0 ? root.available-height
+            : min(root.available-height, root.shown.height-minimized ? 24px : max(0px, root.shown.height));
+        border-radius: 8px;
+        border-color: root.resizing ? root.palette.accent : root.palette.border;
+        border-width: 1px;
+        background: root.minimized ? root.palette.accent : root.palette.surface;
+        accessible-role: groupbox;
+        accessible-label: root.title;
+        clip: true;
+
+        keys := FocusScope {
+            focus-on-click: false;
+            focus-on-tab-navigation: root.minimized;
+            enabled: root.enabled;
+            focus-lost => { root.cancel-resize(); }
+            key-pressed(event) => {
+                if event.text == Key.Escape && root.resizing { root.cancel-resize(); return accept; }
+                if root.minimized && event.text == Key.Return && !event.repeat { root.restore(); return accept; }
+                return reject;
+            }
+        }
+        background-hit := TouchArea {
+            scroll-event(event) => { return accept; }
+            double-clicked => { if root.minimized { root.restore(); } }
+        }
+        TweeqTooltip {
+            width: parent.width; height: parent.height;
+            text: root.title + " · Double-click to restore";
+            enabled: root.minimized; light: root.light;
+            hovered: background-hit.has-hover; focused: keys.has-focus;
+        }
+        Text {
+            x: 9px; y: 1px; width: max(0px, parent.width - 18px);
+            height: root.minimized ? min(parent.height, 24px) : 27px;
+            text: root.title; overflow: elide; font-weight: 700; font-size: 13px;
+            color: root.minimized ? #fff : root.palette.text;
+            vertical-alignment: center;
+        }
+        Rectangle {
+            x: 1px; y: 28px;
+            width: root.body-width; height: root.body-height;
+            visible: root.body-visible;
+            clip: true;
+            @children
+        }
+        for edge in [{ x: -1, y: 0 }, { x: 1, y: 0 }, { x: 0, y: -1 }, { x: 0, y: 1 },
+                     { x: -1, y: -1 }, { x: 1, y: -1 }, { x: -1, y: 1 }, { x: 1, y: 1 }]: TouchArea {
+            property <length> grip-width: min(12px, frame.width / 2);
+            property <length> grip-height: min(12px, frame.height / 2);
+            x: edge.x > 0 ? frame.width - self.width : 0px;
+            y: edge.y > 0 ? frame.height - self.height : 0px;
+            width: edge.x == 0 ? frame.width : grip-width;
+            height: edge.y == 0 ? frame.height : grip-height;
+            enabled: root.enabled && root.available-edge(edge);
+            mouse-cursor: edge.x == 0 ? row-resize : edge.y == 0 ? col-resize
+                : edge.x == edge.y ? nwse-resize : nesw-resize;
+            function pointer() -> Point {
+                return { x: self.absolute-position.x + self.mouse-x, y: self.absolute-position.y + self.mouse-y };
+            }
+            moved => { if self.pressed { root.update(edge, self.pointer()); } }
+            scroll-event(event) => { return accept; }
+            pointer-event(event) => {
+                if event.kind == PointerEventKind.cancel && root.owns-resize(edge) { root.cancel-resize(); }
+                if event.button != PointerEventButton.left { return; }
+                if event.kind == PointerEventKind.down { root.begin(edge, self.pointer()); }
+                if event.kind == PointerEventKind.up && root.owns-resize(edge) {
+                    root.update(edge, self.pointer());
+                    root.finish();
+                }
+            }
+        }
+    }
+}

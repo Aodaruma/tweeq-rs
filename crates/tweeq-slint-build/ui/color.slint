@@ -1,106 +1,313 @@
-import { TweeqAction, TweeqBridge, TweeqChannel, TweeqColorMode, TweeqColorView } from "bridge.slint";
+import { ScrollView } from "std-widgets.slint";
+import { TweeqAction, TweeqBridge, TweeqChannel, TweeqColorMode, TweeqColorView, TweeqHeldKeys } from "bridge.slint";
 import { ScrubArea } from "scrub.slint";
+import { TweeqStyle, TweeqPalette } from "style.slint";
+
+export struct TweeqColorPreset {
+    hex: string,
+    rgba: color,
+}
+
+component Checkerboard inherits Rectangle {
+    in property <brush> tint;
+    private property <int> columns: max(1, ceil(root.width / 6px));
+    background: #fff;
+    clip: true;
+    for i in columns * ceil(root.height / 6px): Rectangle {
+        private property <int> check-row: floor(i / root.columns);
+        private property <int> check-column: mod(i, root.columns);
+        x: check-column * 6px;
+        y: check-row * 6px;
+        width: 6px;
+        height: 6px;
+        background: mod(check-row + check-column, 2) == 0 ? #0002 : transparent;
+    }
+    Rectangle { background: root.tint; }
+}
 
 component ColorField inherits Rectangle {
     in property <string> display;
+    in property <string> suffix;
     in property <bool> light;
+    in property <bool> enabled: true;
+    in property <bool> hex;
+    in property <length> left-radius: 4px;
+    in property <length> right-radius: 4px;
     callback commit(string) -> bool;
+    callback preview(string) -> bool;
+    callback finish-preview(bool);
+    private property <TweeqPalette> palette: TweeqStyle.palette(light);
     private property <bool> invalid;
-    min-width: 34px;
-    height: 28px;
-    border-radius: 4px;
-    border-width: 1px;
-    border-color: invalid ? #e86967 : input.has-focus ? #6b8cff : (light ? #cdd1da : #3d4452);
-    background: light ? #ffffff : #292d39;
+    private property <bool> previewing;
+    private property <bool> dirty;
+    height: 24px;
+    border-top-left-radius: left-radius;
+    border-bottom-left-radius: left-radius;
+    border-top-right-radius: right-radius;
+    border-bottom-right-radius: right-radius;
+    border-width: input.has-focus || !enabled ? 1px : 0px;
+    border-color: enabled ? palette.accent : palette.border;
+    background: enabled ? hover.has-hover ? palette.input-hover : palette.input : transparent;
     clip: true;
 
     changed display => {
-        if !input.has-focus { input.text = display; }
+        if !input.has-focus || !root.dirty { input.text = display; }
     }
 
-    input := TextInput {
-        x: 5px;
-        width: parent.width - 10px;
-        height: parent.height;
-        text: root.display;
-        color: root.light ? #202530 : #f2f4f8;
-        font-size: 12px;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-        single-line: true;
-        accepted => {
-            root.invalid = !root.commit(self.text);
-            if !root.invalid { self.text = root.display; }
-        }
-        edited => { root.invalid = false; }
-        changed has-focus => {
-            if !self.has-focus {
-                self.text = root.display;
+    focus := FocusScope {
+        focus-on-click: false;
+        capture-key-pressed(event) => {
+            if event.text == Key.Escape && root.dirty {
+                if root.previewing { root.finish-preview(false); }
+                root.previewing = false;
+                root.dirty = false;
+                input.text = root.display;
+                input.select-all();
                 root.invalid = false;
+                return accept;
+            }
+            return reject;
+        }
+        input := TextInput {
+            x: root.hex ? 6px : 2px;
+            width: max(0px, root.width - self.x - (root.suffix == "" ? 2px : 10px));
+            height: root.height;
+            text: root.display;
+            enabled: root.enabled;
+            color: root.invalid ? root.palette.error : root.enabled ? root.palette.text : root.palette.muted;
+            font-family: root.hex ? "Geist Mono" : "Geist";
+            font-size: 12px;
+            horizontal-alignment: root.hex ? left : center;
+            vertical-alignment: center;
+            single-line: true;
+            selection-background-color: root.palette.accent;
+            accepted => {
+                if root.previewing && !root.invalid {
+                    root.finish-preview(true);
+                } else if root.dirty && !root.commit(self.text) {
+                    root.invalid = true;
+                    return;
+                }
+                root.previewing = false;
+                root.dirty = false;
+                root.invalid = false;
+                self.text = root.display;
+                self.select-all();
+            }
+            edited => {
+                root.dirty = true;
+                root.invalid = false;
+                if root.hex {
+                    let valid = root.preview(self.text);
+                    root.previewing = root.previewing || valid;
+                    root.invalid = !valid && root.previewing;
+                }
+            }
+            changed has-focus => {
+                if self.has-focus {
+                    self.select-all();
+                } else {
+                    if root.previewing {
+                        root.finish-preview(root.enabled && !root.invalid);
+                    } else if root.dirty && root.enabled {
+                        root.commit(self.text);
+                    }
+                    root.previewing = false;
+                    root.dirty = false;
+                    self.text = root.display;
+                    root.invalid = false;
+                }
+            }
+        }
+    }
+
+    if suffix != "": Text {
+        x: root.width - 11px;
+        width: 10px;
+        height: root.height;
+        text: root.suffix;
+        color: root.palette.muted;
+        font-size: 11px;
+        vertical-alignment: center;
+    }
+
+    hover := TouchArea {
+        enabled: root.enabled && !input.has-focus;
+        mouse-cursor: text;
+        clicked => { input.focus(); input.select-all(); }
+    }
+}
+
+component ColorSpaceSelect inherits Rectangle {
+    in property <TweeqPalette> palette;
+    in-out property <int> current-index;
+    private property <[string]> labels: ["HSV", "RGB", "HEX"];
+    width: 56px;
+    height: 24px;
+    border-radius: 4px;
+    background: touch.has-hover || options.is-open ? palette.input-hover : transparent;
+    border-width: keys.has-focus ? 1px : 0px;
+    border-color: palette.accent;
+    accessible-role: combobox;
+    accessible-value: labels[current-index];
+    accessible-expanded: options.is-open;
+    accessible-action-expand => { options.show(); }
+
+    Text {
+        x: 5px;
+        text: root.labels[root.current-index];
+        height: root.height;
+        color: root.palette.muted;
+        vertical-alignment: center;
+        font-size: 12px;
+    }
+    Path {
+        x: 44px; y: 10px; width: 6px; height: 4px;
+        fill: root.palette.muted;
+        commands: "M0 0 L6 0 L3 4 Z";
+    }
+    keys := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == Key.UpArrow || event.text == Key.DownArrow {
+                root.current-index = mod(root.current-index + (event.text == Key.UpArrow ? 2 : 1), 3);
+                return accept;
+            }
+            if event.text == Key.Return || event.text == " " { options.show(); return accept; }
+            return reject;
+        }
+        touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { keys.focus(); options.show(); }
+        }
+    }
+    options := PopupWindow {
+        x: 0px;
+        y: root.height + 2px;
+        width: 62px;
+        height: 82px;
+        close-policy: close-on-click-outside;
+        Rectangle {
+            border-radius: 7px;
+            background: root.palette.surface;
+            border-width: 1px;
+            border-color: root.palette.border;
+            VerticalLayout {
+                padding: 4px;
+                spacing: 1px;
+                for option[index] in root.labels: Rectangle {
+                    height: 24px;
+                    border-radius: 4px;
+                    background: item.has-hover || index == root.current-index ? root.palette.input-hover : transparent;
+                    Text { text: option; color: root.palette.text; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+                    item := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.current-index = index; options.close(); }
+                    }
+                }
             }
         }
     }
 }
 
-component ColorArea inherits TouchArea {
+component ColorArea inherits FocusScope {
     in property <string> param-key;
     in property <TweeqChannel> channel;
     in property <bool> sv;
     private property <bool> active;
-    mouse-cursor: crosshair;
+    focus-on-click: false;
 
     function preview() {
+        if !TweeqBridge.picker-viewport-ready() { return; }
         TweeqBridge.input({
             key: param-key, action: sv ? TweeqAction.preview-sv : TweeqAction.preview-channel,
-            channel: channel, x: self.mouse-x / self.width,
-            y: 1 - self.mouse-y / self.height,
+            channel: channel, x: area.mouse-x / self.width,
+            y: 1 - area.mouse-y / self.height,
         });
     }
 
-    pointer-event(event) => {
-        if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
-            active = TweeqBridge.input({ key: param-key, action: TweeqAction.begin-color });
-            if active { preview(); }
-        }
-        if event.kind == PointerEventKind.move && active { preview(); }
-        if event.kind == PointerEventKind.up && event.button == PointerEventButton.left && active {
-            active = false;
-            TweeqBridge.input({ key: param-key, action: TweeqAction.finish-color });
-        }
-        if event.kind == PointerEventKind.cancel && active {
+    key-pressed(event) => {
+        if event.text == Key.Escape && active {
             active = false;
             TweeqBridge.input({ key: param-key, action: TweeqAction.cancel });
+            return accept;
+        }
+        return reject;
+    }
+
+    area := TouchArea {
+        mouse-cursor: root.sv ? crosshair : ew-resize;
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down && event.button == PointerEventButton.left
+                && TweeqBridge.picker-viewport-ready() {
+                root.focus();
+                root.active = TweeqBridge.input({ key: root.param-key, action: TweeqAction.begin-color });
+                if root.active { root.preview(); }
+            }
+            if event.kind == PointerEventKind.move && root.active { root.preview(); }
+            if event.kind == PointerEventKind.up && event.button == PointerEventButton.left && root.active {
+                root.preview();
+                root.active = false;
+                TweeqBridge.input({ key: root.param-key, action: TweeqAction.finish-color });
+            }
+            if event.kind == PointerEventKind.cancel && root.active {
+                root.active = false;
+                TweeqBridge.input({ key: root.param-key, action: TweeqAction.cancel });
+            }
         }
     }
 }
 
-component Track inherits Rectangle {
+component SvSurface inherits Rectangle {
+    in property <color> hue;
+    border-radius: 4px;
+    clip: true;
+    background: hue;
+    Rectangle { background: @linear-gradient(90deg, white, #fff0); }
+    Rectangle { background: @linear-gradient(180deg, #0000, black); }
+}
+
+component Track inherits Checkerboard {
     in property <string> param-key;
     in property <TweeqChannel> channel;
     in property <float> value;
-    height: 16px;
-    border-radius: 3px;
+    height: 17px;
+    border-radius: 4px;
     Rectangle {
-        x: (root.width - 8px) * root.value;
+        x: clamp(root.width * root.value - 4px, 0px, root.width - 8px);
         width: 8px;
-        height: parent.height;
-        border-width: 2px;
+        height: root.height;
+        border-width: 1.5px;
         border-color: white;
-        border-radius: 3px;
-        background: #0006;
+        border-radius: 4px;
+        background: #0002;
     }
     ColorArea { param-key: root.param-key; channel: root.channel; }
 }
 
-export component TweeqColor inherits HorizontalLayout {
+export component TweeqColor inherits Rectangle {
     in property <TweeqColorView> view;
-    in property <bool> light;
-    min-height: 28px;
-    max-height: 28px;
-    min-width: 85px;
-    preferred-width: 180px;
-    spacing: 6px;
-
+    in property <string> rgb-hex: view.hex;
+    in property <bool> light: true;
+    in property <bool> enabled: true;
+    in property <bool> alpha: true;
+    in property <[TweeqColorPreset]> presets;
+    in property <length> viewport-width;
+    in property <length> viewport-height;
+    out property <bool> dragging: swatch-input.dragging;
+    callback scroll-parent(length);
+    private property <TweeqPalette> palette: TweeqStyle.palette(light);
+    private property <bool> compact: root.width <= 84px;
+    private property <bool> viewport-popup: viewport-width > 0px && viewport-height > 0px;
+    private property <length> picker-width: viewport-popup ? min(240px, viewport-width) : 240px;
+    private property <length> pad-size: picker-width - 18px;
+    private property <length> picker-content-height: pad-size + 77px + (alpha ? 26px : 0px)
+        + (presets.length > 0 ? 9px + ceil(presets.length / 9) * 24px : 0px);
+    private property <length> picker-height: viewport-popup ? min(picker-content-height, viewport-height) : picker-content-height;
+    private property <length> anchor-x: root.absolute-position.x;
+    private property <length> anchor-y: root.absolute-position.y;
+    private property <length> below: anchor-y + root.height + 4px;
+    private property <int> color-space: 0;
     private property <bool> key-a;
     private property <bool> key-h;
     private property <bool> key-f;
@@ -109,12 +316,32 @@ export component TweeqColor inherits HorizontalLayout {
     private property <bool> key-r;
     private property <bool> key-g;
     private property <bool> key-b;
-    private property <TweeqColorMode> key-mode: key-a ? TweeqColorMode.alpha
-        : key-h || key-f ? TweeqColorMode.hue : key-s ? TweeqColorMode.saturation
-        : key-v ? TweeqColorMode.value : key-r ? TweeqColorMode.red
-        : key-g ? TweeqColorMode.green : key-b ? TweeqColorMode.blue : TweeqColorMode.saturation-value;
+    private property <bool> key-shift;
+    private property <bool> key-alt;
+    private property <TweeqColorMode> key-mode: key-h || key-f || key-shift || TweeqHeldKeys.h || TweeqHeldKeys.f ? TweeqColorMode.hue
+        : key-s || TweeqHeldKeys.s ? TweeqColorMode.saturation : key-v || TweeqHeldKeys.v ? TweeqColorMode.value
+        : key-r || TweeqHeldKeys.r ? TweeqColorMode.red : key-g || TweeqHeldKeys.g ? TweeqColorMode.green
+        : key-b || TweeqHeldKeys.b ? TweeqColorMode.blue
+        : alpha && (key-a || key-alt || TweeqHeldKeys.a) ? TweeqColorMode.alpha : TweeqColorMode.saturation-value;
+    private property <brush> hue-strip: @linear-gradient(90deg, #f00 0%, #ff0 16.667%, #0f0 33.333%, #0ff 50%, #00f 66.667%, #f0f 83.333%, #f00 100%);
+    private property <bool> overlay-pad: key-mode == TweeqColorMode.saturation-value;
+    private property <bool> overlay-value: key-mode == TweeqColorMode.value;
+    private property <bool> overlay-hue: key-mode == TweeqColorMode.hue;
+    private property <float> overlay-channel: key-mode == TweeqColorMode.red ? view.red
+        : key-mode == TweeqColorMode.green ? view.green
+        : key-mode == TweeqColorMode.blue ? view.blue
+        : key-mode == TweeqColorMode.alpha ? view.alpha
+        : overlay-hue ? view.hue : overlay-value ? view.value : view.saturation;
+
+    min-height: 24px;
+    max-height: 24px;
+    min-width: 24px;
+    preferred-width: 224px;
+    z: dragging ? 1 : 0;
 
     function set-channel-key(key: string, down: bool) -> bool {
+        if key == Key.Shift { key-shift = down; return false; }
+        if key == Key.Alt { key-alt = down; return false; }
         if key == "a" || key == "A" { key-a = down; return true; }
         if key == "h" || key == "H" { key-h = down; return true; }
         if key == "f" || key == "F" { key-f = down; return true; }
@@ -126,31 +353,46 @@ export component TweeqColor inherits HorizontalLayout {
         return false;
     }
 
-    swatch := Rectangle {
-        width: 28px;
-        height: 28px;
-        border-radius: 4px;
-        border-width: 1px;
-        border-color: root.view.selected || keys.has-focus ? #6b8cff : #888;
-        background: @linear-gradient(135deg, #9095a0 50%, #d6d8de 50%);
+    function toggle-picker() {
+        if picker.is-open { picker.close(); } else { picker.show(); }
+    }
+
+    function set-hex(text: string, separate-alpha: bool) -> bool {
+        return TweeqBridge.input({ key: view.key, action: TweeqAction.set-hex, text: text, control: separate-alpha });
+    }
+
+    function set-channel(channel: TweeqChannel, text: string, units: float) -> bool {
+        return text.is-float() && TweeqBridge.input({ key: view.key, action: TweeqAction.set-channel,
+            channel: channel, text: (text.to-float() / units).to-fixed(8) });
+    }
+
+    function finish-hex(confirm: bool) {
+        TweeqBridge.input({ key: view.key, action: confirm ? TweeqAction.finish-color : TweeqAction.cancel });
+    }
+
+    swatch := Checkerboard {
+        x: 0px;
+        y: 0px;
+        width: root.compact ? root.width : 24px;
+        height: 24px;
+        tint: root.view.rgba;
+        border-top-left-radius: 4px;
+        border-bottom-left-radius: 4px;
+        border-top-right-radius: root.compact ? 4px : 1px;
+        border-bottom-right-radius: root.compact ? 4px : 1px;
         Rectangle {
-            x: 1px;
-            y: 1px;
-            width: parent.width - 2px;
-            height: parent.height - 2px;
-            background: root.view.rgba;
-            border-radius: 3px;
+            border-radius: 4px;
+            border-width: 1px;
+            border-color: root.enabled && (root.view.selected || keys.has-focus || swatch-input.has-hover || picker.is-open)
+                ? root.palette.accent : #0002;
         }
         keys := FocusScope {
+            enabled: root.enabled;
+            focus-on-click: false;
             key-pressed(event) => {
-                if event.text == Key.Escape && swatch-input.dragging {
-                    swatch-input.abort();
-                    return accept;
-                }
-                if event.text == Key.Return || event.text == " " {
-                    picker.show();
-                    return accept;
-                }
+                if event.text == Key.Escape && swatch-input.dragging { swatch-input.abort(); return accept; }
+                if event.text == Key.Escape && picker.is-open { picker.close(); return accept; }
+                if event.text == Key.Return || event.text == " " { root.toggle-picker(); return accept; }
                 return root.set-channel-key(event.text, true) ? accept : reject;
             }
             key-released(event) => {
@@ -161,121 +403,248 @@ export component TweeqColor inherits HorizontalLayout {
                     swatch-input.abort();
                     root.key-a = false; root.key-h = false; root.key-f = false; root.key-s = false;
                     root.key-v = false; root.key-r = false; root.key-g = false; root.key-b = false;
+                    root.key-shift = false; root.key-alt = false;
                 }
             }
             swatch-input := ScrubArea {
                 param-key: root.view.key;
+                enabled: root.enabled;
                 begin-action: TweeqAction.begin-relative-color;
                 color-mode: root.key-mode;
-                mouse-cursor: grab;
+                allow-fine: root.alpha;
+            fast: root.key-shift || TweeqHeldKeys.shift;
+            fine: root.key-alt || TweeqHeldKeys.alt;
+                mouse-cursor: self.dragging ? none : grab;
                 focus-drag => { keys.focus(); }
                 tap => {
                     keys.focus();
-                    picker.show();
+                    root.toggle-picker();
                 }
             }
         }
     }
 
-    ColorField {
-        display: root.view.hex;
+    if !compact: ColorField {
+        x: 26px;
+        width: root.width - 26px - (root.alpha ? 50px : 0px);
+        display: root.rgb-hex;
+        hex: true;
         light: root.light;
-        commit(text) => {
-            return TweeqBridge.input({ key: root.view.key, action: TweeqAction.set-hex, text: text });
+        enabled: root.enabled;
+        left-radius: 1px;
+        right-radius: root.alpha ? 1px : 4px;
+        commit(text) => { return root.set-hex(text, true); }
+        preview(text) => { return TweeqBridge.preview-hex(root.view.key, text, true); }
+        finish-preview(confirm) => { root.finish-hex(confirm); }
+    }
+    if alpha && !compact: ColorField {
+        x: root.width - 48px;
+        width: 48px;
+        display: Math.round(root.view.alpha * 100).to-fixed(0);
+        suffix: "%";
+        light: root.light;
+        enabled: root.enabled;
+        left-radius: 1px;
+        commit(text) => { return root.set-channel(TweeqChannel.alpha, text, 100); }
+    }
+
+    if swatch-input.dragging: Rectangle {
+        x: swatch-input.press-x * 1px;
+        y: swatch-input.press-y * 1px;
+        width: 0px;
+        height: 0px;
+        if root.overlay-pad: Rectangle {
+            x: -root.view.saturation * 240px;
+            y: -(1 - root.view.value) * 240px;
+            width: 240px;
+            height: 240px;
+            border-radius: 4px;
+            border-width: 2px;
+            border-color: root.view.pure-hue.with-alpha(0.6);
+            Rectangle { x: 0px; y: 0px; width: parent.width; height: 2px; background: @linear-gradient(90deg, white, root.view.pure-hue); }
+            Rectangle { x: parent.width - 2px; y: 0px; width: 2px; height: parent.height; background: @linear-gradient(180deg, root.view.pure-hue, black); }
+        }
+        if !root.overlay-pad: Rectangle {
+            x: root.overlay-value ? -6px : -240px * root.overlay-channel;
+            y: root.overlay-value ? -240px * (1 - root.overlay-channel) : -6px;
+            width: root.overlay-value ? 12px : 240px;
+            height: root.overlay-value ? 240px : 12px;
+            background: root.overlay-hue ? root.hue-strip
+                : root.overlay-value ? @linear-gradient(180deg, root.view.pure-hue, black)
+                : @linear-gradient(90deg, root.palette.input, root.view.rgba.with-alpha(1));
+            border-radius: 4px;
+        }
+        Rectangle {
+            x: -21.6px;
+            y: -21.6px;
+            width: 43.2px;
+            height: 43.2px;
+            border-radius: 21.6px;
+            background: root.key-mode == TweeqColorMode.alpha ? root.view.rgba : root.view.rgba.with-alpha(1);
+        }
+        Rectangle {
+            x: 26px;
+            y: -13px;
+            width: max(54px, readout.preferred-width + 14px);
+            height: 26px;
+            border-radius: 7px;
+            background: root.palette.surface;
+            border-width: 1px;
+            border-color: root.palette.border;
+            readout := Text {
+                text: root.overlay-pad
+                    ? "Sat " + (root.view.saturation * 100).to-fixed(1) + "%   Val " + (root.view.value * 100).to-fixed(1) + "%"
+                    : root.overlay-hue ? "Hue " + (root.view.hue * 360).to-fixed(1) + "°"
+                    : root.key-mode == TweeqColorMode.red ? "R " + (root.view.red * 255).to-fixed(0)
+                    : root.key-mode == TweeqColorMode.green ? "G " + (root.view.green * 255).to-fixed(0)
+                    : root.key-mode == TweeqColorMode.blue ? "B " + (root.view.blue * 255).to-fixed(0)
+                    : (root.key-mode == TweeqColorMode.alpha ? "α " : root.overlay-value ? "Val " : "Sat ")
+                        + (root.overlay-channel * 100).to-fixed(1) + "%";
+                color: root.palette.text;
+                font-size: 12px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
         }
     }
 
     private property <bool> picker-open: picker.is-open;
     changed picker-open => {
-        if !picker-open {
-            TweeqBridge.input({ key: root.view.key, action: TweeqAction.cancel });
-            keys.focus();
+        if !picker-open { TweeqBridge.input({ key: root.view.key, action: TweeqAction.cancel }); }
+    }
+    changed enabled => {
+        if !enabled {
+            swatch-input.abort();
+            if picker.is-open { picker.close(); }
         }
     }
 
     picker := PopupWindow {
-        x: 0px;
-        y: root.height + 4px;
-        width: 244px;
-        height: 286px;
+        // A stationary transparent popup keeps its focus and pointer grab while the card follows the anchor.
+        x: root.viewport-popup ? -root.anchor-x : 0px;
+        y: root.viewport-popup ? -root.anchor-y : root.height + 4px;
+        width: root.viewport-popup ? root.viewport-width : root.picker-width;
+        height: root.viewport-popup ? root.viewport-height : root.picker-height;
         close-policy: close-on-click-outside;
 
+        TouchArea {
+            enabled: root.viewport-popup;
+            clicked => { picker.close(); }
+            scroll-event(event) => { root.scroll-parent(event.delta-y); return accept; }
+        }
         Rectangle {
-            background: root.light ? #f8f9fc : #212530;
+            x: root.viewport-popup ? clamp(root.anchor-x, 0px, root.viewport-width - root.picker-width) : 0px;
+            y: root.viewport-popup ? clamp(root.below, 0px, root.viewport-height - root.picker-height) : 0px;
+            width: root.picker-width;
+            height: root.picker-height;
+            background: root.palette.surface;
             border-width: 1px;
-            border-color: #717887;
-            border-radius: 5px;
-            VerticalLayout {
-                padding: 9px;
-                spacing: 7px;
-
-                pad := Rectangle {
-                    height: 118px;
-                    border-radius: 3px;
-                    background: root.view.pure-hue;
-                    Rectangle { background: @linear-gradient(90deg, white, #fff0); }
-                    Rectangle { background: @linear-gradient(180deg, #0000, black); }
-                    Rectangle {
-                        x: (pad.width - 10px) * root.view.saturation;
-                        y: (pad.height - 10px) * (1 - root.view.value);
-                        width: 10px;
-                        height: 10px;
-                        border-radius: 5px;
-                        border-width: 2px;
-                        border-color: white;
+            border-color: root.palette.border;
+            border-radius: 13px;
+            TouchArea {}
+            FocusScope {
+                key-pressed(event) => {
+                    if event.text == Key.Escape {
+                        TweeqBridge.input({ key: root.view.key, action: TweeqAction.cancel });
+                        picker.close();
+                        return accept;
                     }
-                    ColorArea { param-key: root.view.key; sv: true; }
+                    return reject;
                 }
-                Track {
-                    param-key: root.view.key;
-                    channel: TweeqChannel.hue;
-                    value: root.view.hue;
-                    background: @linear-gradient(90deg, #f00 0%, #ff0 17%, #0f0 33%, #0ff 50%, #00f 67%, #f0f 83%, #f00 100%);
-                }
-                Track {
-                    param-key: root.view.key;
-                    channel: TweeqChannel.alpha;
-                    value: root.view.alpha;
-                    background: @linear-gradient(90deg, #888, root.view.pure-hue);
-                }
-                HorizontalLayout {
-                    spacing: 3px;
-                    for entry in [
-                        { name: "R", channel: TweeqChannel.red, value: root.view.red },
-                        { name: "G", channel: TweeqChannel.green, value: root.view.green },
-                        { name: "B", channel: TweeqChannel.blue, value: root.view.blue },
-                        { name: "A", channel: TweeqChannel.alpha, value: root.view.alpha },
-                    ]: VerticalLayout {
+                picker-scroll := ScrollView {
+                    content-width: self.visible-width;
+                    content-height: root.picker-content-height;
+                VerticalLayout {
+                    width: picker-scroll.visible-width;
+                    height: root.picker-content-height;
+                    padding: 9px;
+                    spacing: 9px;
+                    pad := SvSurface {
+                        height: min(root.pad-size, picker-scroll.visible-width - 18px);
+                        hue: root.view.pure-hue;
+                        Rectangle {
+                            x: clamp(pad.width * root.view.saturation - 4px, 0px, pad.width - 8px);
+                            y: clamp(pad.height * (1 - root.view.value) - 4px, 0px, pad.height - 8px);
+                            width: 8px;
+                            height: 8px;
+                            border-radius: 4px;
+                            border-width: 1.5px;
+                            border-color: white;
+                            background: root.view.rgba.with-alpha(1);
+                        }
+                        ColorArea { param-key: root.view.key; sv: true; }
+                    }
+                    Track {
+                        param-key: root.view.key;
+                        channel: TweeqChannel.hue;
+                        value: root.view.hue;
+                        tint: root.hue-strip;
+                    }
+                    if root.alpha: Track {
+                        param-key: root.view.key;
+                        channel: TweeqChannel.alpha;
+                        value: root.view.alpha;
+                        tint: @linear-gradient(90deg, root.view.rgba.with-alpha(0), root.view.rgba.with-alpha(1));
+                    }
+                    HorizontalLayout {
                         spacing: 2px;
-                        Text { text: entry.name; color: root.light ? #202530 : #f2f4f8; }
-                        ColorField {
-                            display: entry.value.to-fixed(3);
+                        ColorSpaceSelect {
+                            palette: root.palette;
+                            current-index <=> root.color-space;
+                        }
+                        if root.color-space == 2: ColorField {
+                            display: root.view.hex;
+                            hex: true;
                             light: root.light;
-                            commit(text) => {
-                                return TweeqBridge.input({ key: root.view.key, action: TweeqAction.set-channel,
-                                    channel: entry.channel, text: text });
+                            commit(text) => { return root.set-hex(text, false); }
+                            preview(text) => { return TweeqBridge.preview-hex(root.view.key, text, false); }
+                            finish-preview(confirm) => { root.finish-hex(confirm); }
+                        }
+                        if root.color-space != 2: HorizontalLayout {
+                            spacing: 2px;
+                            for entry[index] in (root.color-space == 0 ? [
+                                { channel: TweeqChannel.hue, value: root.view.hue, units: 360, suffix: "°" },
+                                { channel: TweeqChannel.saturation, value: root.view.saturation, units: 100, suffix: "%" },
+                                { channel: TweeqChannel.value, value: root.view.value, units: 100, suffix: "%" },
+                            ] : [
+                                { channel: TweeqChannel.red, value: root.view.red, units: 255, suffix: "" },
+                                { channel: TweeqChannel.green, value: root.view.green, units: 255, suffix: "" },
+                                { channel: TweeqChannel.blue, value: root.view.blue, units: 255, suffix: "" },
+                            ]): ColorField {
+                                display: Math.round(entry.value * entry.units).to-fixed(0);
+                                suffix: entry.suffix;
+                                light: root.light;
+                                left-radius: index == 0 ? 4px : 1px;
+                                right-radius: index == 2 && !root.alpha ? 4px : 1px;
+                                horizontal-stretch: 1;
+                                commit(text) => { return root.set-channel(entry.channel, text, entry.units); }
+                            }
+                            if root.alpha: ColorField {
+                                display: Math.round(root.view.alpha * 100).to-fixed(0);
+                                suffix: "%";
+                                light: root.light;
+                                left-radius: 1px;
+                                horizontal-stretch: 1;
+                                commit(text) => { return root.set-channel(TweeqChannel.alpha, text, 100); }
+                            }
+                        }
+                    }
+                    if root.presets.length > 0: Rectangle {
+                        height: ceil(root.presets.length / 9) * 24px;
+                        for preset[index] in root.presets: Checkerboard {
+                            x: mod(index, 9) * 24px;
+                            y: floor(index / 9) * 24px;
+                            width: 20px;
+                            height: 20px;
+                            border-radius: 4px;
+                            tint: preset.rgba;
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.set-hex(preset.hex, false); }
                             }
                         }
                     }
                 }
-                HorizontalLayout {
-                    spacing: 3px;
-                    for entry in [
-                        { name: "H", channel: TweeqChannel.hue, value: root.view.hue },
-                        { name: "S", channel: TweeqChannel.saturation, value: root.view.saturation },
-                        { name: "V", channel: TweeqChannel.value, value: root.view.value },
-                    ]: VerticalLayout {
-                        spacing: 2px;
-                        Text { text: entry.name; color: root.light ? #202530 : #f2f4f8; }
-                        ColorField {
-                            display: entry.value.to-fixed(3);
-                            light: root.light;
-                            commit(text) => {
-                                return TweeqBridge.input({ key: root.view.key, action: TweeqAction.set-channel,
-                                    channel: entry.channel, text: text });
-                            }
-                        }
-                    }
                 }
             }
         }

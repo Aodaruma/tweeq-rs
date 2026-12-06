@@ -1,0 +1,174 @@
+import { ScrollView } from "std-widgets.slint";
+import {
+    TweeqButton, TweeqCode, TweeqComplexField, TweeqDropdown, TweeqPaneModal,
+    TweeqPaneModalComplex, TweeqPaneModalTabs, TweeqPopover
+} from "@tweeq";
+import { GalleryWorkspace } from "workspace.slint";
+
+export global GalleryModal {
+    in property <[TweeqComplexField]> fields;
+    in property <int> revision;
+    in property <int> choice;
+    in property <string> current-value;
+    callback begin-form();
+    callback save-form() -> bool;
+    callback cancel-form();
+    callback external-replace();
+    callback undo-field();
+    callback commit-code(string, string, string) -> bool;
+    callback preview-code(string, string, string);
+}
+
+export component ModalExamples inherits VerticalLayout {
+    in property <bool> light: true;
+    in property <length> viewport-width;
+    in property <length> viewport-height;
+    out property <bool> modal-active: plain.is-open || form.is-open || tabs.is-open;
+    private property <color> ink: light ? #1c2024 : #edeef0;
+    private property <int> background-hits;
+    private property <int> shortcuts;
+    private property <int> foreground-hits;
+    private property <int> outside-hits;
+    private property <string> simple-code: "// Dialog notes";
+    private property <string> tab-id: "form";
+    spacing: 7px;
+    padding-bottom: 14px;
+
+    public function shortcut() {
+        if !modal-active { shortcuts += 1; }
+    }
+    public function cancel-dialogs() {
+        if plain.is-open { plain.cancel(); }
+        if form.is-open { form.cancel(); }
+        if tabs.is-open { tabs.cancel(); }
+    }
+
+    Text { text: "Dialogs"; color: root.ink; font-size: 20px; font-weight: 600; }
+    Text {
+        text: "Background: " + root.background-hits + " · F2: " + root.shortcuts +
+            " · Modal child: " + root.foreground-hits + " · Outside: " + root.outside-hits;
+        color: root.ink;
+    }
+    Text { text: GalleryModal.current-value; color: root.ink; overflow: elide; }
+    HorizontalLayout {
+        spacing: 4px;
+        TweeqButton {
+            label: "Modal"; light: root.light;
+            activated => { self.focus(); plain.show(); }
+        }
+        TweeqButton {
+            label: "Modal form"; light: root.light;
+            activated => { self.focus(); form.show(); }
+        }
+        TweeqButton {
+            label: "Modal tabs"; light: root.light;
+            activated => { self.focus(); root.tab-id = "form"; tabs.show(); }
+        }
+        TweeqButton {
+            label: "Background"; light: root.light;
+            activated => { if !root.modal-active { self.focus(); root.background-hits += 1; } }
+        }
+    }
+    Rectangle {
+        height: 0px;
+        plain := TweeqPaneModal {
+            title: "Modal controls"; light: root.light;
+            viewport-width: root.viewport-width; viewport-height: root.viewport-height;
+            content-width: 420px; content-height: 340px; accept-label: "Save";
+            outside-pressed => { root.outside-hits += 1; }
+            ScrollView {
+                width: plain.body-width; height: plain.body-height;
+                content-width: self.visible-width; content-height: controls.preferred-height;
+                controls := VerticalLayout {
+                    x: 0px; y: 0px; width: parent.width; height: self.preferred-height;
+                    spacing: 7px;
+                    HorizontalLayout {
+                        spacing: 7px;
+                        TweeqButton {
+                            label: "Modal child"; light: root.light;
+                            activated => { self.focus(); root.foreground-hits += 1; }
+                        }
+                        TweeqDropdown {
+                            viewport-width: root.viewport-width; viewport-height: root.viewport-height;
+                            param-key: "205"; value: GalleryModal.choice; light: root.light;
+                            options: [{label: "Apple"}, {label: "Apricot"}, {label: "Cherry"}];
+                        }
+                    }
+                    Rectangle {
+                        height: 24px;
+                        open-nested := TweeqButton {
+                            x: 0px; y: 0px; width: min(150px, parent.width); height: 24px;
+                            label: "Nested popover"; light: root.light;
+                            activated => { self.focus(); nested.show(); }
+                        }
+                        nested := TweeqPopover {
+                            width: open-nested.width; height: 24px;
+                            viewport-width: root.viewport-width; viewport-height: root.viewport-height;
+                            content-width: 164px; content-height: 54px;
+                            light: root.light;
+                            TweeqButton {
+                                x: 8px; y: 8px; width: 130px; height: 24px;
+                                label: "Nested child"; light: root.light;
+                                activated => { root.foreground-hits += 1; }
+                            }
+                        }
+                    }
+                    TweeqCode {
+                        value: root.simple-code; language: "text"; light: root.light;
+                        commit-edit(_, text) => { root.simple-code = text; return true; }
+                    }
+                }
+            }
+        }
+        form := TweeqPaneModalComplex {
+            title: "Layer settings"; light: root.light;
+            viewport-width: root.viewport-width; viewport-height: root.viewport-height;
+            content-width: 454px; content-height: 368px;
+            fields: GalleryModal.fields; draft-revision: GalleryModal.revision;
+            extra-height: 24px;
+            opening => { GalleryModal.begin-form(); }
+            accepted => { return GalleryModal.save-form(); }
+            cancelled => { GalleryModal.cancel-form(); }
+            outside-pressed => { root.outside-hits += 1; }
+            commit-code(key, language, text) => { return GalleryModal.commit-code(key, language, text); }
+            preview-code(key, language, text) => { GalleryModal.preview-code(key, language, text); }
+            HorizontalLayout {
+                spacing: 7px;
+                undo-after-focus := Timer {
+                    interval: 1ms; running: false;
+                    triggered => { self.stop(); if form.is-open { GalleryModal.undo-field(); } }
+                }
+                TweeqButton {
+                    label: "Undo field"; light: root.light;
+                    activated => { self.focus(); undo-after-focus.start(); }
+                }
+                TweeqButton {
+                    label: "Replace externally"; light: root.light;
+                    activated => { form.invalidate-accept(); GalleryModal.external-replace(); }
+                }
+            }
+        }
+        tabs := TweeqPaneModalTabs {
+            title: "Workspace tabs"; light: root.light;
+            viewport-width: root.viewport-width; viewport-height: root.viewport-height;
+            content-width: 554px; content-height: 346px;
+            fields: GalleryModal.fields; draft-revision: GalleryModal.revision;
+            items: [{id: "form", label: "Schema"}, {id: "custom", label: "Host content"}];
+            active-id: root.tab-id; show-form: self.active-id == "form";
+            opening => { GalleryModal.begin-form(); }
+            selection-changed(id) => { root.tab-id = id; }
+            adjacent-tab(items, id, forward) => { return GalleryWorkspace.tab-neighbor(items, id, forward); }
+            accepted => { return GalleryModal.save-form(); }
+            cancelled => { GalleryModal.cancel-form(); }
+            outside-pressed => { root.outside-hits += 1; }
+            commit-code(key, language, text) => { return GalleryModal.commit-code(key, language, text); }
+            preview-code(key, language, text) => { GalleryModal.preview-code(key, language, text); }
+            TweeqButton {
+                x: 8px; y: 10px; width: min(145px, max(0px, parent.width - 16px)); height: 24px;
+                label: "Host tab button"; light: root.light;
+                enabled: !tabs.show-form;
+                activated => { self.focus(); root.foreground-hits += 1; }
+            }
+        }
+    }
+}

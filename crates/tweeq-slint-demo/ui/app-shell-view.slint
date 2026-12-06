@@ -1,0 +1,167 @@
+import {
+    TweeqApp, TweeqButton, TweeqCommandPalette, TweeqPaneModal, TweeqPaneZUI,
+    TweeqPopover, TweeqTitleBar, TweeqViewport, TweeqZuiTransform, TweeqZuiMotion
+} from "@tweeq";
+export { TweeqZuiTransform, TweeqZuiMotion } from "@tweeq";
+
+export global ShellCamera {
+    pure callback motion(TweeqZuiTransform, TweeqZuiMotion) -> TweeqZuiTransform;
+}
+
+export component AppShellView inherits TweeqApp {
+    in property <bool> show-back;
+    in property <bool> touch-blocked;
+    callback back();
+    draw-titlebar: false;
+    modal-active: modal.is-open || palette.is-open || menu.is-open;
+    initial-focus: false;
+    private property <bool> dark;
+    private property <TweeqZuiTransform> saved: { scale: 1 };
+    private property <int> hits;
+    private property <int> commits;
+    private property <int> cancels;
+    private property <int> calls;
+    private property <bool> routed-pan;
+    light: !dark;
+
+    changed visible => {
+        if root.visible { root.focus(); }
+        else { root.cancel-camera(); }
+    }
+    public function cancel-camera() {
+        routed-pan = false;
+        camera.cancel-gesture();
+    }
+    pure public function accepts-touch-at(x: length, y: length) -> bool {
+        return root.visible && camera.accepts-touch-at(x, y);
+    }
+    public function route-pan(kind: int, x: length, y: length) -> bool {
+        let point = { x: x - camera.absolute-position.x, y: y - camera.absolute-position.y };
+        if kind == 0 && root.visible && root.shortcuts-allowed {
+            routed-pan = camera.begin-pan(point);
+            return routed-pan;
+        }
+        if !routed-pan { return false; }
+        if kind == 3 { root.cancel-camera(); }
+        else {
+            camera.pan-to(point);
+            if kind == 2 { routed-pan = false; camera.end-pan(); }
+        }
+        return true;
+    }
+    function replace-camera() { saved = { x: 22, y: 18, scale: 1.5 }; }
+
+    key-pressed(event) => {
+        if event.repeat { return reject; }
+        if event.text == Key.Escape && camera.gesture-active { root.cancel-camera(); return accept; }
+        if !root.shortcuts-allowed { return accept; }
+        if event.text == Key.F2 { root.dark = !root.dark; return accept; }
+        if event.text == Key.F3 { root.replace-camera(); return accept; }
+        if event.text == Key.F4 { modal.show(); return accept; }
+        if event.text == Key.F6 && root.show-back { root.back(); return accept; }
+        if (event.modifiers.control || event.modifiers.meta) && (event.text == "p" || event.text == "P") {
+            palette.show();
+            return accept;
+        }
+        return reject;
+    }
+    TouchArea { z: -0.5; scroll-event(event) => { return accept; } }
+    TweeqViewport {
+        bounds: root.viewport; light: root.light;
+        camera := TweeqPaneZUI {
+            x: 18px; y: 16px;
+            width: max(0px, parent.width - 36px);
+            height: max(0px, parent.height - 76px);
+            background: root.light ? #f8fafc : #21232a;
+            light: root.light; enabled: root.shortcuts-allowed; dots: true;
+            touch-blocked: root.touch-blocked;
+            transform: root.saved;
+            apply-motion(base, motion) => { return ShellCamera.motion(base, motion); }
+            transform-committed(value) => { root.saved = value; root.commits += 1; }
+            transform-cancelled(_) => { root.cancels += 1; }
+            Rectangle {
+                x: -20px; y: 38px; width: 58px; height: 26px;
+                background: #e17149;
+                TouchArea { clicked => { root.hits += 1; } }
+            }
+            Rectangle {
+                x: 84px; y: 76px; width: 96px; height: 54px;
+                background: #39a37b; border-radius: 5px;
+                label := Text {
+                    text: "World child"; color: #fff;
+                    horizontal-alignment: center; vertical-alignment: center;
+                }
+                accessible-role: button;
+                accessible-label: label.text;
+                accessible-action-default => { root.hits += 1; }
+                child-keys := FocusScope {
+                    focus-on-click: false;
+                    key-released(event) => {
+                        if event.text == Key.Return || event.text == " " { root.hits += 1; return accept; }
+                        return reject;
+                    }
+                    TouchArea { clicked => { child-keys.focus(); root.hits += 1; } }
+                }
+            }
+            Text { x: 187px; y: 153px; text: "World (187, 153)"; color: root.light ? #60646c : #b0b4ba; }
+        }
+        VerticalLayout {
+            x: 18px; y: camera.y + camera.height + 4px;
+            width: max(0px, parent.width - 36px); height: 52px;
+            Text {
+                text: "Scale " + round(camera.view.scale * 1000) / 1000 + " · Origin " +
+                    round(camera.visible-world.left * 10) / 10 + ", " + round(camera.visible-world.top * 10) / 10;
+                overflow: elide; color: root.light ? #1c2024 : #edeef0;
+            }
+            Text {
+                text: "Hits " + root.hits + " · Saved " + root.commits + " · Cancelled " + root.cancels + " · Calls " + root.calls;
+                overflow: elide; color: root.light ? #1c2024 : #edeef0;
+            }
+        }
+    }
+    TweeqTitleBar {
+        x: 0px; y: 0px;
+        height: root.titlebar-height; width: root.width;
+        title: root.title; light: root.light; icon: root.icon;
+        controls-width: root.show-back ? 235px : 176px;
+        HorizontalLayout {
+            y: max(0px, (parent.height - 24px) / 2);
+            height: min(24px, parent.height); width: 100%; spacing: 4px;
+            TweeqButton {
+                label: "Theme"; light: root.light;
+                activated => { self.focus(); root.dark = !root.dark; }
+            }
+            TweeqButton {
+                label: "Menu"; light: root.light;
+                activated => { self.focus(); menu.show(); }
+            }
+            if root.show-back: TweeqButton {
+                label: "Back"; light: root.light; activated => { root.back(); }
+            }
+        }
+    }
+    menu := TweeqPopover {
+        x: max(4px, root.width - 150px); y: root.titlebar-height - 24px;
+        width: 80px; height: 24px;
+        viewport-width: root.width; viewport-height: root.height;
+        light: root.light; content-width: 142px; content-height: 40px;
+        TweeqButton {
+            x: 7px; y: 8px; width: 128px;
+            label: "Open modal"; light: root.light;
+            activated => { menu.close(); modal.show(); }
+        }
+    }
+    modal := TweeqPaneModal {
+        title: "Workspace modal"; light: root.light;
+        viewport-width: root.width; viewport-height: root.height; content-width: 300px; content-height: 64px;
+        Text { text: "The shell keeps its viewport and focus."; color: root.light ? #1c2024 : #edeef0; }
+    }
+    palette := TweeqCommandPalette {
+        light: root.light; enabled: !modal.is-open && !menu.is-open;
+        viewport-width: root.width; viewport-height: root.height;
+        history: ["inspect"];
+        commands: [{ id: "inspect", label: "Inspect camera" }];
+        find(commands, history, text) => { return text == "" || text == "inspect" ? [0] : []; }
+        invoked(_) => { root.calls += 1; }
+    }
+}

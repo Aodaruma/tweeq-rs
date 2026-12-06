@@ -1,0 +1,245 @@
+import { TweeqAction, TweeqBridge, TweeqHeldKeys, TweeqInput } from "bridge.slint";
+import { TweeqPopover } from "popover.slint";
+import { ScrubArea } from "scrub.slint";
+import { TweeqStyle, TweeqPalette } from "style.slint";
+
+export struct TweeqTimecodeDigit { start: int, end: int }
+export struct TweeqTimecodeView {
+    key: string,
+    frames-text: string,
+    smpte-text: string,
+    digits: [TweeqTimecodeDigit],
+    smpte-length: int,
+    turns: [float],
+    fps: int,
+    selected: bool,
+    active: bool,
+}
+
+component ClockMark inherits Path {
+    in property <float> turns;
+    in property <float> inner;
+    in property <float> outer;
+    private property <angle> bearing: (turns * 360 - 90) * 1deg;
+    viewbox-width: 360; viewbox-height: 360;
+    MoveTo { x: 180 + Math.cos(root.bearing) * root.inner; y: 180 + Math.sin(root.bearing) * root.inner; }
+    LineTo { x: 180 + Math.cos(root.bearing) * root.outer; y: 180 + Math.sin(root.bearing) * root.outer; }
+}
+
+export component TweeqTimecode inherits Rectangle {
+    in property <TweeqTimecodeView> view;
+    in-out property <bool> smpte;
+    in property <bool> light: true;
+    in property <bool> enabled: true;
+    in property <length> viewport-width;
+    in property <length> viewport-height;
+    callback scroll-parent(length);
+    out property <bool> dragging: scrub.dragging && view.active;
+    private property <bool> editing;
+    private property <bool> dirty;
+    private property <bool> invalid;
+    private property <int> drag-base;
+    private property <int> hover-slot: scrub.has-hover ? slot-at(scrub.mouse-x / 1px) : -1;
+    private property <int> forced: TweeqHeldKeys.t || TweeqHeldKeys.f ? 0 : TweeqHeldKeys.s ? 1
+        : TweeqHeldKeys.m ? 2 : TweeqHeldKeys.h ? 3 : -1;
+    private property <int> unit: choose-unit(dragging ? drag-base : max(hover-slot, 0), TweeqHeldKeys.shift, TweeqHeldKeys.alt);
+    private property <string> unit-name: unit == 0 ? "Frames" : unit == 1 ? "Seconds" : unit == 2 ? "Minutes" : "Hours";
+    private property <string> badge-text: unit == 0 ? "F" : unit == 1 ? "Secs" : unit == 2 ? "Mins" : "Hrs";
+    private property <int> badge-slot: unit < view.digits.length ? unit : hover-slot;
+    private property <length> badge-center: badge-slot >= 0 && badge-slot < view.digits.length
+        ? digits-left + (view.digits[badge-slot].start + view.digits[badge-slot].end) * advance / 2
+        : self.width / 2;
+    private property <string> display: smpte ? view.smpte-text : view.frames-text;
+    private property <length> advance: glyph.preferred-width;
+    private property <length> digits-left: 22px + (max(0px, self.width - 26px) - view.smpte-length * advance) / 2;
+    private property <TweeqPalette> palette: TweeqStyle.palette(light);
+    min-height: 24px; max-height: 24px; min-width: 90px; preferred-width: 224px;
+    border-radius: 4px;
+    background: scrub.has-hover ? palette.input-hover : palette.input;
+    border-width: view.selected || keys.has-focus || field.has-focus || format-menu.is-open ? 1px : 0px;
+    border-color: invalid ? palette.error : palette.accent;
+    forward-focus: keys;
+    accessible-role: spinbox;
+    accessible-label: "Timecode";
+    accessible-value: display;
+    z: dragging ? 1 : 0;
+
+    pure function within(slot: int, x: float) -> bool {
+        return slot < view.digits.length
+            && x * 1px >= digits-left + view.digits[slot].start * advance
+            && x * 1px < digits-left + view.digits[slot].end * advance;
+    }
+    pure function slot-at(x: float) -> int {
+        if !smpte { return -1; }
+        return within(0, x) ? 0 : within(1, x) ? 1 : within(2, x) ? 2 : within(3, x) ? 3 : -1;
+    }
+    pure function choose-unit(base: int, shift: bool, alt: bool) -> int {
+        return forced >= 0 ? forced : clamp(base + (shift ? 1 : alt ? -1 : 0), 0, 3);
+    }
+    function open-editor(slot: int) {
+        if !editing && TweeqBridge.timecode-input({ key: view.key, action: TweeqAction.begin-text }, 0) {
+            field.text = display;
+            dirty = false; invalid = false; editing = true;
+            field.focus();
+            if smpte && slot >= 0 && slot < view.digits.length {
+                field.set-selection-offsets(view.digits[slot].start, view.digits[slot].end);
+            } else { field.select-all(); }
+        }
+    }
+    function end-editor(commit: bool) {
+        if editing {
+            editing = false;
+            if !commit || !dirty || !TweeqBridge.timecode-input(
+                { key: view.key, action: TweeqAction.commit-text, text: field.text }, 0) {
+                TweeqBridge.timecode-input({ key: view.key, action: TweeqAction.cancel }, 0);
+            }
+            invalid = false;
+        }
+    }
+    function notify-mode() {
+        if dragging {
+            TweeqBridge.timecode-input({ key: view.key, action: TweeqAction.modifiers,
+                snap: TweeqHeldKeys.q, shift: TweeqHeldKeys.shift, alt: TweeqHeldKeys.alt }, unit);
+        }
+    }
+    changed unit => { notify-mode(); }
+    changed smpte => { end-editor(true); }
+    changed enabled => {
+        if !enabled { end-editor(false); scrub.abort(); format-menu.close(); }
+    }
+
+    if dragging: Rectangle {
+        x: root.width / 2 - 180px; y: -168px;
+        width: 360px; height: 360px;
+        private property <int> ticks: root.unit == 0 ? clamp(root.view.fps, 1, 120) : 12;
+        for index in ticks: ClockMark {
+            width: 360px; height: 360px;
+            turns: index / parent.ticks;
+            inner: 171; outer: 177;
+            stroke: root.palette.muted; stroke-width: 1.25px;
+        }
+        for turn[index] in root.view.turns: ClockMark {
+            width: 360px; height: 360px;
+            turns: turn;
+            inner: index == 0 ? 170 : index == 1 ? 34 : 20;
+            outer: index == 0 ? 177 : index == 1 ? 162 : index == 2 ? 144 : 79;
+            stroke: index == root.unit ? root.palette.accent : root.palette.muted;
+            stroke-width: index == 0 ? 5px : index == 1 ? 1px : index == 2 ? 2px : 3px;
+            opacity: index == root.unit ? 0.9 : 0.5;
+        }
+    }
+    Rectangle {
+        x: 5px; y: 5px; width: 14px; height: 14px; border-radius: 7px;
+        background: root.palette.muted;
+        Path {
+            viewbox-width: 14; viewbox-height: 14;
+            commands: "M7 3 L7 7 L9.8 8.8";
+            stroke: root.palette.input; stroke-width: 1.25px;
+        }
+    }
+    glyph := Text { visible: false; text: "0"; font-family: "Geist Mono"; font-size: 12px; }
+    if !editing && smpte && scrub.has-hover && unit < view.digits.length: Rectangle {
+        x: root.digits-left + root.view.digits[root.unit].start * root.advance - 1px;
+        width: (root.view.digits[root.unit].end - root.view.digits[root.unit].start) * root.advance + 2px;
+        y: 2px; height: 20px; border-radius: 4px; background: root.palette.soft;
+    }
+    if !editing: Text {
+        x: 22px; width: max(0px, root.width - 26px); height: 24px;
+        text: root.display; font-family: "Geist Mono"; font-size: 12px;
+        horizontal-alignment: center; vertical-alignment: center;
+        color: root.palette.text; overflow: elide;
+    }
+    if dragging || (!editing && smpte && hover-slot >= 0 && !format-menu.is-open): Rectangle {
+        y: -28px; width: hint.preferred-width + 12px; height: 23px;
+        x: (root.dragging ? root.width / 2 : root.badge-center) - self.width / 2;
+        border-radius: 6px; border-width: 1px; border-color: root.palette.border;
+        background: root.palette.surface;
+        hint := Text {
+            text: root.dragging ? root.unit-name + "  ·  " + root.display : root.badge-text;
+            font-family: "Geist"; font-size: 12px; color: root.palette.text;
+            horizontal-alignment: center; vertical-alignment: center;
+        }
+    }
+    keys := FocusScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        changed has-focus => { if !self.has-focus { scrub.abort(); } }
+        capture-key-pressed(event) => {
+            if event.text == Key.Escape {
+                if scrub.dragging { scrub.abort(); return accept; }
+                if root.editing { root.end-editor(false); self.focus(); return accept; }
+            }
+            if event.text == Key.UpArrow || event.text == Key.DownArrow {
+                root.end-editor(true);
+                self.focus();
+                TweeqBridge.step-timecode(root.view.key, event.text == Key.UpArrow ? 1 : -1,
+                    event.modifiers.shift ? 2 : event.modifiers.alt ? 0 : 1);
+                return accept;
+            }
+            if !root.editing && (event.text == Key.Return || event.text == " ") {
+                root.open-editor(-1); return accept;
+            }
+            return reject;
+        }
+        scrub := ScrubArea {
+            enabled: root.enabled && !root.editing;
+            param-key: root.view.key;
+            bar: false;
+            snap: TweeqHeldKeys.q;
+            fast: TweeqHeldKeys.shift;
+            fine: TweeqHeldKeys.alt;
+            focus-drag => { keys.focus(); }
+            tap => { root.open-editor(root.slot-at(self.press-x)); }
+            menu(x, y) => { keys.focus(); format-menu.show(); }
+            send-input(event) => {
+                if event.action == TweeqAction.begin-number {
+                    root.drag-base = max(root.slot-at(event.x), 0);
+                }
+                return TweeqBridge.timecode-input(event, root.choose-unit(root.drag-base, event.shift, event.alt));
+            }
+        }
+        field := TextInput {
+            x: 22px; width: max(0px, root.width - 26px); height: 24px;
+            enabled: root.editing; visible: root.editing; single-line: true;
+            font-family: "Geist Mono"; font-size: 12px;
+            color: root.invalid ? root.palette.error : root.palette.text;
+            horizontal-alignment: center; vertical-alignment: center;
+            selection-background-color: root.palette.accent;
+            edited => {
+                root.dirty = true;
+                root.invalid = !TweeqBridge.preview-timecode(root.view.key, self.text);
+            }
+            accepted => { if !root.invalid { root.end-editor(true); keys.focus(); } }
+            changed has-focus => { if !self.has-focus { root.end-editor(true); } }
+        }
+    }
+    format-menu := TweeqPopover {
+        viewport-width: root.viewport-width; viewport-height: root.viewport-height;
+        content-width: 160px; content-height: 54px; light: root.light;
+        scroll-parent(dy) => { root.scroll-parent(dy); }
+        VerticalLayout {
+            padding: 3px;
+            for index in 2: Rectangle {
+                height: 24px; border-radius: 4px;
+                background: target.has-hover || entry.has-focus ? root.palette.soft : transparent;
+                entry := FocusScope {
+                    accessible-role: button;
+                    accessible-label: index == 0 ? "Frames" : "SMPTE Timecode";
+                    function choose() { root.smpte = index == 1; format-menu.close(); }
+                    accessible-action-default => { choose(); }
+                    key-pressed(event) => {
+                        if event.text == Key.Return || event.text == " " { choose(); return accept; }
+                        return reject;
+                    }
+                    target := TouchArea { mouse-cursor: pointer; clicked => { entry.choose(); } }
+                }
+                Text {
+                    x: 6px; width: parent.width - 12px; height: 24px;
+                    text: ((index == 1) == root.smpte ? "✓  " : "    ") + (index == 0 ? "Frames" : "SMPTE Timecode");
+                    color: root.palette.text; font-family: "Geist"; font-size: 12px;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+}

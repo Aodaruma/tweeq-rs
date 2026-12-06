@@ -1,84 +1,222 @@
-import { TweeqAction, TweeqNumberView } from "bridge.slint";
+import { TweeqAction, TweeqHeldKeys, TweeqNumberView } from "bridge.slint";
 import { TweeqNumber } from "number.slint";
 import { ScrubArea } from "scrub.slint";
+import { TweeqStyle, TweeqPalette } from "style.slint";
+
+component RadialLine inherits Path {
+    in property <angle> bearing;
+    in property <float> inner;
+    in property <float> outer;
+    x: 12px;
+    y: 12px;
+    width: 0px;
+    height: 0px;
+    MoveTo { x: Math.cos(root.bearing) * root.inner; y: Math.sin(root.bearing) * root.inner; }
+    LineTo { x: Math.cos(root.bearing) * root.outer; y: Math.sin(root.bearing) * root.outer; }
+}
 
 export component TweeqAngle inherits Rectangle {
     in property <TweeqNumberView> view;
     in property <float> rotation;
-    in property <bool> light;
+    in property <float> angle-offset: -90;
+    in property <float> snap-degrees: 45;
+    in property <bool> light: true;
     in property <bool> enabled: true;
+    in property <bool> invalid;
+    in property <bool> has-default: true;
+    private property <TweeqPalette> palette: TweeqStyle.palette(light);
     private property <bool> snap;
+    private property <bool> shift-snap;
+    private property <bool> fine;
+    private property <bool> key-a;
+    private property <bool> key-r;
+    private property <bool> prefer-absolute;
+    private property <float> start-rotation;
+    private property <angle> bearing: (rotation + angle-offset) * 1deg;
+    private property <float> radius: Math.sqrt(Math.pow(rotary.mouse-x / 1px - 12, 2) + Math.pow(rotary.mouse-y / 1px - 12, 2));
+    private property <bool> snapping: snap || TweeqHeldKeys.q || shift-snap || TweeqHeldKeys.shift
+        || (radius >= 96 && radius <= 160);
 
-    min-width: 28px;
-    preferred-width: 190px;
-    min-height: 28px;
-    max-height: 28px;
+    min-width: 24px;
+    preferred-width: 224px;
+    min-height: 24px;
+    max-height: 24px;
 
-    knob := Rectangle {
-        x: 0px;
-        y: 0px;
-        width: 28px;
-        height: 28px;
-        border-radius: 14px;
-        background: root.light ? #eff0f3 : #292d39;
-        border-width: 1px;
-        border-color: root.view.selected || keys.has-focus ? #6b8cff
-            : root.light ? #cdd1da : #3d4452;
-
-        Rectangle {
-            x: 12px + Math.sin(root.rotation * 1deg) * 8px;
-            y: 12px - Math.cos(root.rotation * 1deg) * 8px;
-            width: 4px;
-            height: 4px;
-            border-radius: 2px;
-            background: root.light ? #254aab : #a1baff;
+    pure function is-relative(x: float, y: float) -> bool {
+        if TweeqHeldKeys.a || TweeqHeldKeys.r {
+            return !(TweeqHeldKeys.a && (!TweeqHeldKeys.r || TweeqHeldKeys.absolute-last));
         }
-
-        keys := FocusScope {
-            enabled: root.enabled;
-            focus-on-click: false;
-            key-pressed(event) => {
-                if event.text == Key.Escape && rotary.dragging {
-                    rotary.abort();
-                    return accept;
-                }
-                if event.text == "q" || event.text == "Q" {
-                    root.snap = true;
-                    return accept;
-                }
-                return reject;
-            }
-            key-released(event) => {
-                if event.text == "q" || event.text == "Q" {
-                    root.snap = false;
-                    return accept;
-                }
-                return reject;
-            }
-            changed has-focus => {
-                if !self.has-focus {
-                    root.snap = false;
-                    rotary.abort();
-                }
-            }
-            rotary := ScrubArea {
-                enabled: root.enabled;
-                param-key: root.view.key;
-                snap: root.snap;
-                begin-action: TweeqAction.begin-rotary;
-                mouse-cursor: MouseCursor.grab;
-                tap => { keys.focus(); }
-                focus-drag => { keys.focus(); }
-            }
-        }
+        if key-a || key-r { return !(key-a && (!key-r || prefer-absolute)); }
+        let dx = x - 12;
+        let dy = y - 12;
+        return dx * dx + dy * dy < 25 || dx * Math.cos(bearing) + dy * Math.sin(bearing) <= 0;
     }
 
-    if root.width >= 115px: TweeqNumber {
-        x: 34px;
-        width: root.width - 34px;
+    if root.width > 96px: TweeqNumber {
+        x: 33px;
+        width: root.width - 33px;
         view: root.view;
         suffix: "°";
         light: root.light;
         enabled: root.enabled;
+        invalid: root.invalid;
+        has-default: root.has-default;
+    }
+
+    if rotary.dragging: Rectangle {
+        x: 0px;
+        y: 0px;
+        width: 24px;
+        height: 24px;
+
+        for tick in min(72, ceil(360 / max(root.snap-degrees, 1))): RadialLine {
+            bearing: (root.angle-offset + tick * root.snap-degrees) * 1deg;
+            inner: 96;
+            outer: 160;
+            stroke: root.snapping ? root.palette.soft-hover : root.palette.border;
+            stroke-width: root.snapping ? 2px : 1px;
+        }
+        if rotary.absolute-angle || root.snapping: RadialLine {
+            bearing: root.bearing;
+            inner: root.snapping ? 96 : 22;
+            outer: root.snapping ? 160 : max(24, min(240, root.radius));
+            stroke: root.palette.accent;
+            stroke-width: 2px;
+        }
+        if !rotary.absolute-angle: Path {
+            private property <angle> from: (root.start-rotation + root.angle-offset) * 1deg;
+            private property <float> travel: root.rotation - root.start-rotation;
+            private property <angle> to: from + clamp(travel, -359.9, 359.9) * 1deg;
+            width: 0px;
+            height: 0px;
+            x: 12px;
+            y: 12px;
+            stroke: root.palette.accent;
+            stroke-width: 2px;
+            MoveTo { x: 96 * Math.cos(parent.from); y: 96 * Math.sin(parent.from); }
+            ArcTo {
+                x: 96 * Math.cos(parent.to);
+                y: 96 * Math.sin(parent.to);
+                radius-x: 96;
+                radius-y: 96;
+                large-arc: Math.abs(parent.travel) > 180;
+                sweep: parent.travel > 0;
+            }
+        }
+        Rectangle {
+            x: 36px;
+            y: -1px;
+            width: max(54px, rotation-label.preferred-width + 14px);
+            height: 26px;
+            border-radius: 7px;
+            background: root.palette.surface;
+            border-width: 1px;
+            border-color: root.palette.border;
+            rotation-label := Text {
+                text: root.view.display + "°";
+                color: root.palette.text;
+                font-size: 12px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+    }
+
+    dial := Rectangle {
+        private property <bool> absolute-hover: rotary.dragging ? rotary.absolute-angle : !rotary.relative;
+        private property <length> diameter: root.enabled && (rotary.dragging || rotary.has-hover) ? 43.2px : 24px;
+        x: (24px - diameter) / 2;
+        y: (24px - diameter) / 2;
+        width: diameter;
+        height: diameter;
+        border-radius: diameter / 2;
+        background: !root.enabled ? transparent
+            : root.invalid ? root.palette.error
+            : absolute-hover && (rotary.has-hover || rotary.dragging) ? root.palette.soft
+            : rotary.has-hover || rotary.dragging ? root.palette.accent-hover : root.palette.accent;
+        border-width: root.enabled ? 0px : 1px;
+        border-color: root.palette.border;
+        animate width, height, x, y { duration: 64ms; }
+
+        if root.enabled && (keys.has-focus || root.view.selected): Rectangle {
+            x: -3px;
+            y: -3px;
+            width: dial.width + 6px;
+            height: dial.height + 6px;
+            border-radius: self.width / 2;
+            border-width: 1px;
+            border-color: root.palette.accent-hover;
+        }
+        Rectangle {
+            width: dial.width * 0.34;
+            height: dial.height * 0.09;
+            x: (dial.width - self.width) / 2 + Math.cos(root.bearing) * dial.width * 0.28;
+            y: (dial.height - self.height) / 2 + Math.sin(root.bearing) * dial.height * 0.28;
+            border-radius: self.height / 2;
+            transform-rotation: root.bearing;
+            background: !root.enabled ? root.palette.muted : dial.absolute-hover && (rotary.has-hover || rotary.dragging)
+                ? root.palette.accent-hover : root.palette.input;
+        }
+    }
+
+    keys := FocusScope {
+        x: 0px;
+        y: 0px;
+        width: 24px;
+        height: 24px;
+        enabled: root.enabled;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == Key.Escape && rotary.dragging { rotary.abort(); return accept; }
+            if event.text == "q" || event.text == "Q" { root.snap = true; return accept; }
+            if event.text == "a" || event.text == "A" {
+                if !root.key-a { root.prefer-absolute = true; }
+                root.key-a = true;
+                return accept;
+            }
+            if event.text == "r" || event.text == "R" {
+                if !root.key-r { root.prefer-absolute = false; }
+                root.key-r = true;
+                return accept;
+            }
+            if event.text == Key.Shift { root.shift-snap = true; }
+            if event.text == Key.Alt { root.fine = true; }
+            return reject;
+        }
+        key-released(event) => {
+            if event.text == "q" || event.text == "Q" { root.snap = false; return accept; }
+            if event.text == "a" || event.text == "A" { root.key-a = false; return accept; }
+            if event.text == "r" || event.text == "R" { root.key-r = false; return accept; }
+            if event.text == Key.Shift { root.shift-snap = false; }
+            if event.text == Key.Alt { root.fine = false; }
+            return reject;
+        }
+        changed has-focus => {
+            if !self.has-focus {
+                rotary.abort();
+                root.snap = false;
+                root.shift-snap = false;
+                root.fine = false;
+                root.key-a = false;
+                root.key-r = false;
+            }
+        }
+        rotary := ScrubArea {
+            enabled: root.enabled;
+            param-key: root.view.key;
+            snap: root.snap || TweeqHeldKeys.q;
+            fast: root.shift-snap || TweeqHeldKeys.shift;
+            fine: root.fine || TweeqHeldKeys.alt;
+            begin-action: TweeqAction.begin-rotary;
+            angle-offset: root.angle-offset;
+            relative: root.is-relative(self.mouse-x / 1px, self.mouse-y / 1px);
+            relative-at(x, y) => { return root.is-relative(x, y); }
+            mouse-cursor: self.dragging ? none : grab;
+            tap => { keys.focus(); }
+            focus-drag => {
+                root.start-rotation = root.rotation;
+                keys.focus();
+            }
+        }
     }
 }

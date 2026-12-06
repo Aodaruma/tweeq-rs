@@ -1,0 +1,14 @@
+import { AppShellView } from "app-shell-view.slint";
+export { ShellCamera, TweeqZuiMotion, TweeqZuiTransform } from "app-shell-view.slint";
+
+export component AppShellHost inherits Window {
+    title: "External Tweeq shell";
+    preferred-width: 640px; preferred-height: 500px;
+    in property <bool> shell-touch-blocked;
+    pure public function shell-accepts-touch-at(x: length, y: length) -> bool { return workspace.accepts-touch-at(x, y); }
+    workspace := AppShellView {
+        width: root.width; height: root.height;
+        title: "External App workspace"; initial-focus: true;
+        touch-blocked: root.shell-touch-blocked;
+    }
+}

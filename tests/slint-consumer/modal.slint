@@ -1,0 +1,120 @@
+import { Palette, ScrollView } from "std-widgets.slint";
+import {
+    TweeqRoot, TweeqButton, TweeqCode, TweeqDropdown,
+    TweeqPaneModal, TweeqPaneModalComplex, TweeqPaneModalTabs, TweeqComplexField, TweeqTabItem
+} from "@tweeq";
+export { TweeqBridge, TweeqComplexField } from "@tweeq";
+
+export component ModalHost inherits Window {
+    title: "External modal host";
+    preferred-width: 520px;
+    preferred-height: 480px;
+    background: #fff;
+    default-font-size: 12px;
+    init => { Palette.color-scheme = ColorScheme.light; }
+    in property <[TweeqComplexField]> fields;
+    in property <int> choice;
+    in property <string> form-value;
+    in property <int> saves;
+    callback begin();
+    callback save() -> bool;
+    callback cancel();
+    callback neighbor([TweeqTabItem], string, bool) -> string;
+    private property <int> shortcut-count;
+    private property <int> background-count;
+    private property <int> child-count;
+    private property <string> tab: "schema";
+    private property <string> notes: "External notes";
+    private property <bool> modal-active: plain.is-open || form.is-open || tabs.is-open;
+
+    MenuBar {
+        Menu {
+            title: "Host actions";
+            MenuItem {
+                title: "Count shortcut";
+                shortcut: @keys(Control + M);
+                enabled: tweeq.shortcuts-allowed;
+                activated => { if tweeq.shortcuts-allowed { root.shortcut-count += 1; } }
+            }
+        }
+    }
+    tweeq := TweeqRoot {
+        modal-active: root.modal-active;
+        VerticalLayout {
+            padding: 14px;
+            spacing: 8px;
+            Text { text: "External host: " + root.form-value + " · Saved " + root.saves; }
+            Text {
+                text: "Menu Ctrl+M: " + root.shortcut-count + " · Background: " + root.background-count +
+                    " · Child: " + root.child-count;
+            }
+            HorizontalLayout {
+                spacing: 6px;
+                TweeqButton { label: "Open Modal"; activated => { self.focus(); plain.show(); } }
+                TweeqButton { label: "Open Form"; activated => { self.focus(); form.show(); } }
+                TweeqButton { label: "Open Tabs"; activated => { self.focus(); root.tab = "schema"; tabs.show(); } }
+                TweeqButton { label: "Background"; activated => { self.focus(); root.background-count += 1; } }
+            }
+            Rectangle {}
+        }
+        plain := TweeqPaneModal {
+            title: "External controls";
+            viewport-width: root.width; viewport-height: root.height;
+            content-width: 370px; content-height: 312px;
+            accept-label: "Save";
+            ScrollView {
+                width: plain.body-width; height: plain.body-height;
+                content-width: self.visible-width; content-height: body.preferred-height;
+                body := VerticalLayout {
+                    x: 0px; y: 0px; width: parent.width; height: self.preferred-height;
+                    spacing: 8px;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        TweeqButton {
+                            label: "Child button";
+                            activated => { self.focus(); root.child-count += 1; }
+                        }
+                        TweeqDropdown {
+                            param-key: "external-choice"; value: root.choice;
+                            viewport-width: root.width; viewport-height: root.height;
+                            options: [{label: "One"}, {label: "Two"}, {label: "Three"}];
+                        }
+                    }
+                    TweeqCode {
+                        value: root.notes;
+                        commit-edit(_, text) => { root.notes = text; return true; }
+                    }
+                }
+            }
+        }
+        form := TweeqPaneModalComplex {
+            title: "External form"; fields: root.fields;
+            viewport-width: root.width; viewport-height: root.height;
+            content-width: 370px; content-height: 110px; extra-height: 24px;
+            opening => { root.begin(); }
+            accepted => { return root.save(); }
+            cancelled => { root.cancel(); }
+            TweeqButton {
+                x: 0px; y: 0px; width: min(120px, parent.width); height: 24px;
+                label: "Form child"; activated => { root.child-count += 1; }
+            }
+        }
+        tabs := TweeqPaneModalTabs {
+            title: "External tabs"; fields: root.fields;
+            viewport-width: root.width; viewport-height: root.height;
+            content-width: 440px; content-height: 155px;
+            active-id: root.tab; show-form: self.active-id == "schema";
+            opening => { root.begin(); }
+            items: [{id: "schema", label: "Schema"}, {id: "plain", label: "Custom"}];
+            adjacent-tab(items, id, forward) => { return root.neighbor(items, id, forward); }
+            selection-changed(id) => { root.tab = id; }
+            accepted => { return root.save(); }
+            cancelled => { root.cancel(); }
+            TweeqButton {
+                x: 4px; y: 4px; width: min(130px, parent.width); height: 24px;
+                label: "Tab child"; enabled: !tabs.show-form;
+                activated => { self.focus(); root.child-count += 1; }
+            }
+        }
+    }
+}

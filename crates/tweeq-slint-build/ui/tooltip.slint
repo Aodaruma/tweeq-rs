@@ -1,0 +1,124 @@
+import { TweeqStyle } from "style.slint";
+
+export global TweeqTooltipState {
+    in-out property <int> next-id;
+    in-out property <int> hover-owner;
+    in-out property <int> focus-owner;
+    out property <int> owner: hover-owner != 0 ? hover-owner : focus-owner;
+    in-out property <string> text;
+    in-out property <string> title;
+    in-out property <length> center-x;
+    in-out property <length> anchor-y;
+    in-out property <bool> light;
+}
+
+// The host binds hover and focus from the real trigger; this item never handles input.
+export component TweeqTooltip inherits Rectangle {
+    in property <string> text;
+    in property <string> title;
+    in property <bool> hovered;
+    in property <bool> focused;
+    in property <bool> enabled: true;
+    in property <bool> light: true;
+    private property <int> id;
+    private property <bool> eligible: enabled && self.visible && (title != "" || text != "");
+    private property <bool> owns-tooltip: id != 0 && TweeqTooltipState.owner == id;
+    private property <length> anchor-x: self.absolute-position.x + root.width / 2;
+    private property <length> anchor-y: self.absolute-position.y;
+
+    init => {
+        TweeqTooltipState.next-id += 1;
+        id = TweeqTooltipState.next-id;
+        update-hover();
+        update-focus();
+    }
+    function update-hover() {
+        if id == 0 { return; }
+        if eligible && hovered {
+            TweeqTooltipState.hover-owner = id;
+        } else if TweeqTooltipState.hover-owner == id {
+            TweeqTooltipState.hover-owner = 0;
+        }
+    }
+    function update-focus() {
+        if id == 0 { return; }
+        if eligible && focused {
+            TweeqTooltipState.focus-owner = id;
+        } else if TweeqTooltipState.focus-owner == id {
+            TweeqTooltipState.focus-owner = 0;
+        }
+    }
+    function sync() {
+        if owns-tooltip {
+            TweeqTooltipState.text = text;
+            TweeqTooltipState.title = title;
+            TweeqTooltipState.center-x = anchor-x;
+            TweeqTooltipState.anchor-y = anchor-y;
+            TweeqTooltipState.light = light;
+        }
+    }
+    changed hovered => { update-hover(); }
+    changed focused => { update-focus(); }
+    changed eligible => { update-hover(); update-focus(); }
+    changed owns-tooltip => { sync(); }
+    changed text => { sync(); }
+    changed title => { sync(); }
+    changed light => { sync(); }
+    changed anchor-x => { sync(); }
+    changed anchor-y => { sync(); }
+}
+
+// Place once at window level, outside clipped panels and scroll views.
+export component TweeqTooltipLayer inherits Rectangle {
+    private property <int> owner: TweeqTooltipState.owner;
+    private property <bool> shown;
+    z: 100;
+    function update() {
+        show-delay.stop();
+        hide-delay.stop();
+        if owner != 0 {
+            if !shown { show-delay.start(); }
+        } else {
+            // Let the next anchor claim the tooltip on the same pointer/focus transition.
+            hide-delay.start();
+        }
+    }
+    changed owner => { update(); }
+    show-delay := Timer {
+        interval: 200ms;
+        triggered => { self.stop(); root.shown = root.owner != 0; }
+    }
+    hide-delay := Timer {
+        interval: 16ms;
+        triggered => { self.stop(); root.shown = false; }
+    }
+    if shown: Rectangle {
+        x: clamp(TweeqTooltipState.center-x - self.width / 2, 4px, max(4px, root.width - self.width - 4px));
+        y: clamp(TweeqTooltipState.anchor-y - self.height - 5px, 0px, max(0px, root.height - self.height));
+        width: min(280px, max(0px, root.width - 8px), content.preferred-width);
+        height: content.preferred-height;
+        border-width: 1px;
+        border-radius: 7px;
+        border-color: TweeqStyle.palette(TweeqTooltipState.light).border;
+        background: TweeqStyle.palette(TweeqTooltipState.light).surface;
+        content := VerticalLayout {
+            padding: 5px;
+            spacing: 2px;
+            if TweeqTooltipState.title != "": Text {
+                text: TweeqTooltipState.title;
+                font-family: "Geist";
+                font-weight: 700;
+                font-size: 11px;
+                color: TweeqStyle.palette(TweeqTooltipState.light).text;
+                wrap: word-wrap;
+            }
+            if TweeqTooltipState.text != "": Text {
+                text: TweeqTooltipState.text;
+                font-family: "Geist";
+                font-size: 11px;
+                color: TweeqStyle.palette(TweeqTooltipState.light).muted;
+                wrap: word-wrap;
+            }
+        }
+    }
+}

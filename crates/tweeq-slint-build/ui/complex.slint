@@ -1,0 +1,160 @@
+import { TweeqNumber } from "number.slint";
+import { TweeqAngle } from "angle.slint";
+import { TweeqTimecode, TweeqTimecodeView } from "timecode.slint";
+import { TweeqString } from "string.slint";
+import { TweeqCode } from "code.slint";
+import { TweeqColor } from "color.slint";
+import { TweeqColorView } from "bridge.slint";
+import { TweeqCheckbox, TweeqSwitch } from "boolean.slint";
+import { TweeqVec, TweeqPosition, TweeqTranslateView, TweeqTranslateBounds, TweeqVecAxis } from "vector.slint";
+import { TweeqParameterGrid, TweeqParameterHeading, TweeqParameterLabel } from "parameter.slint";
+import { TweeqStyle } from "style.slint";
+
+export enum TweeqComplexKind { unsupported, number, angle, timecode, string, code, color, switch, checkbox, vec2, position }
+
+export struct TweeqComplexField {
+    key: string,
+    label: string,
+    kind: TweeqComplexKind,
+    error: string,
+    disabled: bool,
+    selected: bool,
+    number: TweeqVecAxis,
+    rotation: float,
+    snap-degrees: float,
+    time: TweeqTimecodeView,
+    text: string,
+    code-language: string,
+    code-read-only: bool,
+    color: TweeqColorView,
+    color-alpha: bool,
+    checked: bool,
+    axes: [TweeqVecAxis],
+    position: TweeqTranslateView,
+    bounds: TweeqTranslateBounds,
+}
+
+component ComplexRow inherits HorizontalLayout {
+    in property <TweeqComplexField> field;
+    in property <bool> light;
+    in property <bool> enabled;
+    in property <length> label-width;
+    in property <length> viewport-width;
+    in property <length> viewport-height;
+    in property <int> reset-token;
+    in-out property <bool> smpte;
+    callback scroll-parent(length);
+    callback commit-code(string, string, string) -> bool;
+    callback preview-code(string, string, string);
+    private property <bool> invalid: field.error != "" || field.kind == TweeqComplexKind.unsupported;
+    private property <bool> allowed: enabled && !field.disabled;
+    min-height: !invalid && field.kind == TweeqComplexKind.code ? 240px : 24px;
+    max-height: self.min-height;
+    spacing: 9px;
+    TweeqParameterLabel {
+        text: root.field.label == "" ? root.field.key : root.field.label;
+        width: root.label-width; light: root.light;
+    }
+    if invalid: Text {
+        text: root.field.error == "" ? "Unsupported field" : root.field.error;
+        vertical-alignment: center; overflow: elide;
+        color: TweeqStyle.palette(root.light).error;
+    }
+    if !invalid && field.kind == TweeqComplexKind.number: TweeqNumber {
+        view: root.field.number.view;
+        light: root.light; enabled: root.allowed;
+        reset-token: root.reset-token;
+        suffix: "";
+        step-fraction: root.field.number.step-fraction;
+        fully-clamped: root.field.number.fully-clamped;
+        has-default: root.field.number.has-default;
+        range-side: root.field.number.range-side;
+        drag-sensitivity: max(0.000001, root.field.number.sensitivity);
+        drag-horizontal: root.field.number.horizontal;
+    }
+    if !invalid && field.kind == TweeqComplexKind.angle: TweeqAngle {
+        view: root.field.number.view;
+        rotation: root.field.rotation;
+        snap-degrees: root.field.snap-degrees > 0 ? root.field.snap-degrees : 45;
+        has-default: root.field.number.has-default;
+        light: root.light; enabled: root.allowed;
+    }
+    if !invalid && field.kind == TweeqComplexKind.timecode: TweeqTimecode {
+        view: root.field.time; smpte <=> root.smpte;
+        light: root.light; enabled: root.allowed;
+        viewport-width: root.viewport-width; viewport-height: root.viewport-height;
+        scroll-parent(dy) => { root.scroll-parent(dy); }
+    }
+    if !invalid && field.kind == TweeqComplexKind.string: TweeqString {
+        param-key: root.field.key; value: root.field.text; selected: root.field.selected;
+        light: root.light; enabled: root.allowed;
+        reset-token: root.reset-token;
+    }
+    if !invalid && field.kind == TweeqComplexKind.code: TweeqCode {
+        value: root.field.text; language: root.field.code-language; read-only: root.field.code-read-only;
+        label: root.field.label == "" ? root.field.key : root.field.label;
+        light: root.light; enabled: root.allowed; reset-token: root.reset-token;
+        commit-edit(language, text) => { return root.commit-code(root.field.key, language, text); }
+        preview-edit(language, text) => { root.preview-code(root.field.key, language, text); }
+    }
+    if !invalid && field.kind == TweeqComplexKind.color: TweeqColor {
+        view: root.field.color;
+        alpha: root.field.color-alpha;
+        light: root.light; enabled: root.allowed;
+        viewport-width: root.viewport-width; viewport-height: root.viewport-height;
+        scroll-parent(dy) => { root.scroll-parent(dy); }
+    }
+    if !invalid && field.kind == TweeqComplexKind.switch: TweeqSwitch {
+        param-key: root.field.key; value: root.field.checked; selected: root.field.selected;
+        accessible-label: root.field.label;
+        light: root.light; enabled: root.allowed;
+        horizontal-stretch: 1;
+    }
+    if !invalid && field.kind == TweeqComplexKind.checkbox: TweeqCheckbox {
+        param-key: root.field.key; value: root.field.checked; selected: root.field.selected;
+        accessible-label: root.field.label;
+        light: root.light; enabled: root.allowed;
+        horizontal-stretch: 1;
+    }
+    if !invalid && field.kind == TweeqComplexKind.vec2: TweeqVec {
+        axes: root.field.axes;
+        light: root.light; enabled: root.allowed;
+    }
+    if !invalid && field.kind == TweeqComplexKind.position: TweeqPosition {
+        view: root.field.position; axes: root.field.axes; bounds: root.field.bounds;
+        light: root.light; enabled: root.allowed;
+    }
+}
+
+export component TweeqComplex inherits TweeqParameterGrid {
+    in property <string> title;
+    in property <[TweeqComplexField]> fields;
+    in property <bool> enabled: true;
+    in property <bool> light: true;
+    in property <length> viewport-width;
+    in property <length> viewport-height;
+    in-out property <bool> smpte;
+    in property <int> draft-revision;
+    private property <int> reset-token;
+    callback scroll-parent(length);
+    callback commit-code(string, string, string) -> bool;
+    callback preview-code(string, string, string);
+    callback cancel-object();
+
+    public function cancel() {
+        reset-token += 1;
+        cancel-object();
+    }
+    if title != "": TweeqParameterHeading { label: root.title; light: root.light; }
+    for row in fields: ComplexRow {
+        field: row;
+        z: row.time.active || row.position.active ? 1 : 0;
+        light: root.light; enabled: root.enabled;
+        label-width: root.label-width; reset-token: root.reset-token + root.draft-revision;
+        smpte <=> root.smpte;
+        viewport-width: root.viewport-width; viewport-height: root.viewport-height;
+        scroll-parent(dy) => { root.scroll-parent(dy); }
+        commit-code(key, language, text) => { return root.commit-code(key, language, text); }
+        preview-code(key, language, text) => { root.preview-code(key, language, text); }
+    }
+}

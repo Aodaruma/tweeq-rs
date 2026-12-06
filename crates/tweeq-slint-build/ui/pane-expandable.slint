@@ -1,0 +1,104 @@
+import { TweeqStyle, TweeqPalette } from "style.slint";
+import { TweeqPaneRect } from "pane-split.slint";
+
+export component TweeqPaneExpandable inherits FocusScope {
+    in property <bool> light: true;
+    in property <bool> persistent;
+    in property <string> label: "Expandable pane";
+    in property <image> icon;
+    in property <image> close-icon;
+    in property <length> panel-width: 192px;
+    in property <length> panel-height: 88px;
+    in property <length> panel-x: root.width - panel-width;
+    in property <length> panel-y: root.height + 4px;
+    in-out property <bool> open;
+    callback open-changed(bool);
+    width: 32px; height: 32px;
+    focus-on-click: false;
+    forward-focus: trigger-keys;
+    private property <TweeqPalette> palette: TweeqStyle.palette(light);
+    private property <bool> collapse-icon: open && hit.has-hover;
+    private property <image> displayed-icon: collapse-icon ? close-icon : icon;
+
+    changed open => { open-changed(open); }
+    changed enabled => { if !root.enabled { open = false; } }
+    function toggle() { if root.enabled { open = !open; } }
+    public function dismiss-transient() -> bool {
+        if open && !persistent {
+            open = false;
+            return true;
+        }
+        return false;
+    }
+    // Observe the host's window-coordinate press without intercepting it.
+    public function outside-press(x: length, y: length) {
+        let local-x = x - root.absolute-position.x;
+        let local-y = y - root.absolute-position.y;
+        let trigger = local-x >= 0px && local-x < root.width && local-y >= 0px && local-y < root.height;
+        let inside = local-x >= panel-x && local-x < panel-x + panel-width
+            && local-y >= panel-y && local-y < panel-y + panel-height;
+        if !trigger && !inside { root.dismiss-transient(); }
+    }
+    key-pressed(event) => {
+        if event.text == Key.Escape && root.dismiss-transient() {
+            trigger-keys.focus();
+            return accept;
+        }
+        return reject;
+    }
+    trigger-keys := FocusScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        accessible-role: button;
+        accessible-label: root.label;
+        accessible-enabled: root.enabled;
+        accessible-expandable: true;
+        accessible-expanded: root.open;
+        accessible-action-default => { root.toggle(); }
+        key-released(event) => {
+            if event.text == " " || event.text == Key.Return {
+                root.toggle();
+                return accept;
+            }
+            return reject;
+        }
+        Rectangle {
+            border-radius: 16px;
+            border-width: 1px;
+            border-color: trigger-keys.has-focus ? root.palette.accent : root.palette.border;
+            background: root.palette.surface.with-alpha(0.78);
+            ink := Path {
+                width: 18px; height: 18px;
+                viewbox-width: 18; viewbox-height: 18;
+                visible: root.displayed-icon.width == 0;
+                commands: root.collapse-icon ? "M4 4 L14 14 M14 4 L4 14" : "M4 9 L14 9 M9 4 L9 14";
+                stroke: root.open || hit.has-hover ? root.palette.text : root.palette.muted;
+                stroke-width: 1.5px;
+            }
+            Image {
+                width: 18px; height: 18px;
+                visible: !ink.visible;
+                source: root.displayed-icon;
+                colorize: root.open || hit.has-hover ? root.palette.text : root.palette.muted;
+            }
+            hit := TouchArea {
+                enabled: root.enabled;
+                mouse-cursor: pointer;
+                changed has-hover => { if self.has-hover && !root.persistent { root.open = true; } }
+                clicked => { trigger-keys.focus(); root.toggle(); }
+            }
+        }
+    }
+    Rectangle {
+        x: root.panel-x; y: root.panel-y;
+        width: root.panel-width; height: root.panel-height;
+        visible: root.open && root.enabled;
+        z: 1;
+        clip: true;
+        border-radius: 8px; border-width: 1px;
+        border-color: root.palette.border;
+        background: root.palette.surface;
+        TouchArea {}
+        @children
+    }
+}

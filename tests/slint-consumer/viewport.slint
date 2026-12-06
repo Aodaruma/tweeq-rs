@@ -1,0 +1,120 @@
+import { Button } from "std-widgets.slint";
+import { TweeqRuler, TweeqRulerMark, TweeqTimeline } from "@tweeq";
+import { TweeqPaneSplit, TweeqSplitSize, TweeqPaneViewport, TweeqPaneExpandable, TweeqTabs, TweeqTabItem } from "@tweeq";
+export { TweeqRulerMark } from "@tweeq";
+
+export component ViewportHost inherits Window {
+    title: "An external Tweeq viewport host";
+    preferred-width: 480px; preferred-height: 384px;
+    in property <[TweeqRulerMark]> ticks;
+    in property <[float]> ruler-grid;
+    in property <bool> ruler-valid;
+    in property <float> button-x;
+    in property <float> button-width;
+    in property <float> scroll-x;
+    in property <float> scroll-width;
+    out property <float> ruler-width: ruler.width / 1px;
+    out property <float> timeline-width: timeline.width / 1px;
+    callback ruler-resized(float);
+    callback ruler-value-at(float) -> string;
+    callback timeline-resized(float);
+    callback pan(float);
+    callback zoom(float, float) -> bool;
+    callback tab-neighbor([TweeqTabItem], string, bool) -> string;
+    public function cancel-zoom() { timeline.cancel-pending-zoom(); }
+    private property <string> position: "Drag the ruler";
+    private property <int> clicks;
+    private property <int> zooms;
+    private property <string> tab: "layers";
+    private property <TweeqSplitSize> split-size: { value: 50 };
+
+    TouchArea {
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down { tools.outside-press(self.mouse-x, self.mouse-y); }
+        }
+    }
+    keys := FocusScope {
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+        init => { self.focus(); }
+        key-pressed(event) => {
+            if event.text == Key.Escape && tools.dismiss-transient() { return accept; }
+            return reject;
+        }
+        VerticalLayout {
+        padding: 8px;
+        spacing: 4px;
+        ruler := TweeqRuler {
+            max-width: 200px;
+            valid: root.ruler-valid;
+            marks: root.ticks;
+            grid-x: root.ruler-grid;
+            resized(width) => { root.ruler-resized(width); }
+            value-at-x(x) => { return root.ruler-value-at(x); }
+            drag(value) => { root.position = value; }
+            Text { x: 8px; y: 12px; text: root.position; font-size: 10px; }
+        }
+        timeline := TweeqTimeline {
+            background: #eeeef5;
+            scrollbar-left: root.scroll-x;
+            scrollbar-width: root.scroll-width;
+            resized(width) => { root.timeline-resized(width); }
+            pan(delta) => { root.pan(delta); }
+            zoom(x, delta) => { return root.zoom(x, delta); }
+            zoom-finished => { root.zooms += 1; }
+            Button {
+                x: root.button-x * 1px; y: 5px;
+                width: root.button-width * 1px; height: 30px;
+                text: "Host button";
+                clicked => { tools.dismiss-transient(); root.clicks += 1; }
+            }
+        }
+        Text { text: "Button clicks: " + root.clicks + " · Completed zooms: " + root.zooms; }
+        split := TweeqPaneSplit {
+            size: root.split-size;
+            height: 74px;
+            resize-changed(value) => { root.split-size = value; }
+            resize-cancelled(original) => { root.split-size = original; }
+            TweeqPaneViewport {
+                bounds: split.first;
+                content-height: 140px;
+                Text { x: 4px; y: 4px; text: "Host preview"; }
+                Text { x: 4px; y: 110px; text: "End of preview"; }
+            }
+            TweeqPaneViewport {
+                bounds: split.second;
+                content-height: 160px;
+                Button {
+                    x: 4px; y: 4px; width: 116px; height: 26px; text: "Host inspector";
+                    clicked => { tools.dismiss-transient(); root.clicks += 1; }
+                }
+            }
+        }
+        Rectangle {
+            height: 44px;
+            tools := TweeqPaneExpandable {
+                x: 0px; y: 0px;
+                panel-x: 36px; panel-y: 0px; panel-height: 38px; panel-width: 157px;
+                label: "External tools";
+                Button { x: 3px; y: 3px; width: 110px; height: 27px; text: "Host tool"; clicked => { root.clicks += 1; } }
+            }
+            Button {
+                x: 200px; y: 0px; width: 123px; height: 30px; text: "Behind the pane";
+                clicked => { tools.dismiss-transient(); root.clicks += 1; }
+            }
+        }
+        tabs := TweeqTabs {
+            height: 78px;
+            items: [{ id: "layers", label: "Layers" }, { id: "insert", label: "Insert", disabled: true }, { id: "clips", label: "Clips" }];
+            active-id: root.tab;
+            selection-changed(id) => { tools.dismiss-transient(); root.tab = id; }
+            adjacent-tab(items, id, forward) => { return root.tab-neighbor(items, id, forward); }
+            Button {
+                x: 3px; y: 3px; width: 115px; height: 27px;
+                text: tabs.selected-id == "layers" ? "Edit layer" : "Edit clip";
+                clicked => { tools.dismiss-transient(); root.clicks += 1; }
+            }
+        }
+        }
+    }
+}

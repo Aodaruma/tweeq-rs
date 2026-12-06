@@ -1,0 +1,74 @@
+import { TweeqStyle } from "style.slint";
+
+export component TweeqTimeline inherits Rectangle {
+    in property <bool> enabled: true;
+    in property <bool> light: true;
+    in property <float> scrollbar-left;
+    in property <float> scrollbar-width;
+    out property <length> viewport-height: viewport.height;
+    callback resized(float);
+    callback pan(float);
+    // The host applies this wheel sample to its TimelineView and returns true
+    // only when the scale changed.
+    callback zoom(float, float) -> bool;
+    callback zoom-finished();
+
+    preferred-height: 56px;
+    clip: true;
+    private property <int> zoom-generation;
+    private property <int> scheduled-generation;
+    changed width => { root.resized(root.width / 1px); }
+    changed enabled => { if !enabled { root.cancel-pending-zoom(); } }
+    changed visible => { if !root.visible { root.cancel-pending-zoom(); } }
+    // Call before replacing the host view or hiding a retained window.
+    public function cancel-pending-zoom() {
+        zoom-generation += 1;
+        settled.stop();
+    }
+    settled := Timer {
+        interval: 300ms;
+        running: false;
+        triggered => {
+            self.stop();
+            if root.scheduled-generation == root.zoom-generation && root.enabled && root.visible {
+                root.zoom-finished();
+            }
+        }
+    }
+
+    TouchArea {
+        enabled: root.enabled;
+        scroll-event(event) => {
+            if event.modifiers.alt {
+                if event.delta-y == 0px { return reject; }
+                let generation = root.zoom-generation;
+                if root.zoom(self.mouse-x / 1px, event.delta-y / 1px)
+                    && generation == root.zoom-generation && root.enabled && root.visible {
+                    root.scheduled-generation = generation;
+                    if settled.running { settled.restart(); } else { settled.start(); }
+                }
+                return accept;
+            }
+            if event.delta-x != 0px {
+                root.pan(-event.delta-x / 1px);
+                if event.delta-y == 0px { return accept; }
+            }
+            return reject;
+        }
+        viewport := Rectangle {
+            x: 0px; y: 0px;
+            width: root.width;
+            height: max(0px, root.height - 8px);
+            clip: true;
+            @children
+        }
+    }
+    Rectangle {
+        x: root.scrollbar-left * 1px;
+        y: root.viewport-height;
+        width: root.scrollbar-width * 1px;
+        height: 6px;
+        border-radius: 3px;
+        background: TweeqStyle.palette(root.light).text.with-alpha(0.2);
+    }
+}

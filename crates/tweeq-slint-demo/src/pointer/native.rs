@@ -1,5 +1,5 @@
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     rc::{Rc, Weak},
 };
 
@@ -8,7 +8,8 @@ use slint::{
     winit_030::{
         CustomApplicationHandler, EventResult, WinitWindowAccessor,
         winit::{
-            event::{DeviceEvent, DeviceId, WindowEvent},
+            dpi::LogicalPosition,
+            event::{DeviceEvent, DeviceId, ElementState, MouseButton, TouchPhase, WindowEvent},
             event_loop::ActiveEventLoop,
             window::{CursorGrabMode, Window as NativeWindow, WindowId},
         },
@@ -16,6 +17,7 @@ use slint::{
 };
 
 use super::super::{Controller, Gallery};
+use crate::shell_camera::touch::ShellTouch;
 
 pub(super) fn grab(window: &Gallery) -> bool {
     window
@@ -38,11 +40,22 @@ pub(super) fn release(window: &Gallery) {
 }
 
 #[derive(Default, Clone)]
-pub(crate) struct NativeHandler(Rc<RefCell<Weak<Controller>>>);
+pub(crate) struct NativeHandler {
+    controller: Rc<RefCell<Weak<Controller>>>,
+    cursor: Cell<Option<LogicalPosition<f32>>>,
+    touch: ShellTouch,
+}
 
 impl NativeHandler {
     pub(crate) fn connect(&self, controller: &Rc<Controller>) {
-        self.0.replace(Rc::downgrade(controller));
+        self.controller.replace(Rc::downgrade(controller));
+        if let Some(window) = controller.window.upgrade() {
+            self.touch.connect(
+                &window,
+                Gallery::invoke_shell_accepts_touch_at,
+                Gallery::set_shell_touch_blocked,
+            );
+        }
     }
 }
 
@@ -55,7 +68,7 @@ impl CustomApplicationHandler for NativeHandler {
         slint_window: Option<&Window>,
         event: &WindowEvent,
     ) -> EventResult {
-        let Some(controller) = self.0.borrow().upgrade() else {
+        let Some(controller) = self.controller.borrow().upgrade() else {
             return EventResult::Propagate;
         };
         let Some(window) = controller.window.upgrade() else {
@@ -64,8 +77,55 @@ impl CustomApplicationHandler for NativeHandler {
         if !slint_window.is_some_and(|event_window| std::ptr::eq(event_window, window.window())) {
             return EventResult::Propagate;
         }
+        self.touch.handle(window.window(), event);
         match event {
-            WindowEvent::Focused(false) | WindowEvent::CloseRequested => controller.cancel(),
+            WindowEvent::CursorMoved { position, .. } => {
+                let position = position.to_logical(f64::from(window.window().scale_factor()));
+                self.cursor.set(Some(position));
+                window.invoke_route_shell_pan(1, position.x, position.y);
+            }
+            WindowEvent::CursorLeft { .. } => self.cursor.set(None),
+            WindowEvent::MouseInput {
+                button: MouseButton::Middle,
+                state,
+                ..
+            } => {
+                let position = self
+                    .cursor
+                    .get()
+                    .unwrap_or(LogicalPosition::new(-1.0, -1.0));
+                let kind = if *state == ElementState::Pressed {
+                    0
+                } else {
+                    2
+                };
+                if window.invoke_route_shell_pan(kind, position.x, position.y) && kind == 0 {
+                    window.window().request_redraw();
+                    return EventResult::PreventDefault;
+                }
+            }
+            WindowEvent::MouseInput {
+                state: ElementState::Pressed,
+                ..
+            } => {
+                if let Some(position) = self.cursor.get() {
+                    window.invoke_panels_outside_press(position.x, position.y);
+                }
+            }
+            WindowEvent::Touch(touch) if touch.phase == TouchPhase::Started => {
+                let position = touch
+                    .location
+                    .to_logical(f64::from(window.window().scale_factor()));
+                window.invoke_panels_outside_press(position.x, position.y);
+            }
+            WindowEvent::Touch(touch) if touch.phase == TouchPhase::Cancelled => {
+                window.invoke_cancel_floating_capture();
+            }
+            WindowEvent::Focused(false) => {
+                window.invoke_route_shell_pan(3, 0.0, 0.0);
+                controller.blur();
+            }
+            WindowEvent::CloseRequested => controller.cancel(),
             WindowEvent::ModifiersChanged(modifiers) => {
                 let keys = modifiers.state();
                 controller
@@ -85,7 +145,7 @@ impl CustomApplicationHandler for NativeHandler {
         event: DeviceEvent,
     ) -> EventResult {
         if let DeviceEvent::MouseMotion { delta: (dx, dy) } = event
-            && let Some(controller) = self.0.borrow().upgrade()
+            && let Some(controller) = self.controller.borrow().upgrade()
             && controller.pointer.active().is_some()
             && let Some(window) = controller.window.upgrade()
         {
@@ -168,7 +228,7 @@ mod tests {
             let color_started =
                 controller.input(&color_input("5", TweeqAction::BeginRelativeColor));
             let color_grabbed = controller.pointer.active() == Some(ParamId::from_u64(5));
-            controller.relative_motion([62.5, 0.0]);
+            controller.relative_motion([60.0, 0.0]);
             let after = colors();
             let color_finished = controller.input(&color_input("5", TweeqAction::Finish));
             let color_released = controller.pointer.active().is_none();
@@ -180,7 +240,7 @@ mod tests {
                 && color_grabbed
                 && color_finished
                 && color_released
-                && after == ["#8C8CEB", "#FF5E52CC"]
+                && after == ["#696BFF", "#FF5E52CC"]
                 && before == undone
                 && after == redone;
 
@@ -192,7 +252,7 @@ mod tests {
         slint::run_event_loop().expect("native event loop");
         assert_eq!(
             result.get(),
-            Some((true, true, Some(4510.0), true, true, Some(4510.0), true))
+            Some((true, true, Some(32.5), true, true, Some(32.5), true))
         );
     }
 }

@@ -1,0 +1,168 @@
+import { TweeqAction, TweeqBridge } from "bridge.slint";
+import { TweeqPopover } from "popover.slint";
+import { TweeqStyle, TweeqPalette } from "style.slint";
+
+export struct TweeqBezierView { key: string, x1: float, y1: float, x2: float, y2: float, selected: bool }
+
+component BezierCurve inherits Path {
+    in property <TweeqBezierView> view;
+    viewbox-width: 1; viewbox-height: 1;
+    MoveTo { x: 0; y: 1; }
+    CubicTo { control-1-x: root.view.x1; control-1-y: 1 - root.view.y1;
+        control-2-x: root.view.x2; control-2-y: 1 - root.view.y2; x: 1; y: 0; }
+}
+
+export component TweeqCubicBezier inherits Rectangle {
+    in property <TweeqBezierView> view;
+    in property <bool> light: true;
+    in property <bool> enabled: true;
+    in property <length> viewport-width;
+    in property <length> viewport-height;
+    out property <bool> is-open: popup.is-open;
+    callback scroll-parent(length);
+    private property <TweeqPalette> palette: TweeqStyle.palette(light);
+    private property <length> side: max(0px, min(240px, viewport-width - 12px, viewport-height - 12px));
+    private property <int> dragging-point: -1;
+    width: 24px; height: 24px; border-radius: 4px;
+    background: trigger.has-hover || is-open ? palette.soft-hover : palette.soft;
+    border-width: keys.has-focus || view.selected ? 1px : 0px;
+    border-color: palette.accent;
+    opacity: enabled ? 1 : 0.45;
+    forward-focus: keys;
+    accessible-role: button;
+    accessible-label: "Cubic Bézier";
+    accessible-expandable: true;
+    accessible-expanded: is-open;
+    accessible-enabled: enabled;
+    accessible-action-default => { show(); }
+    public function show() { if enabled { keys.focus(); popup.show(); } }
+    public function close() { popup.close(); }
+    changed enabled => { if !enabled { close(); } }
+    function cancel-drag() {
+        if dragging-point >= 0 {
+            TweeqBridge.bezier-input({ key: view.key, action: TweeqAction.cancel }, dragging-point);
+            dragging-point = -1;
+        }
+    }
+
+    BezierCurve {
+        x: 3px; y: 3px; width: 18px; height: 18px;
+        view: root.view;
+        stroke: root.palette.accent; stroke-width: 1.5px;
+    }
+    keys := FocusScope {
+        enabled: root.enabled; focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == Key.Return || event.text == " " { root.show(); return accept; }
+            return reject;
+        }
+        trigger := TouchArea {
+            enabled: root.enabled; mouse-cursor: pointer;
+            pointer-event(event) => {
+                if event.kind == PointerEventKind.up && event.button == PointerEventButton.left && self.has-hover {
+                    if event.modifiers.shift || event.modifiers.control || event.modifiers.meta {
+                        TweeqBridge.bezier-input({ key: root.view.key, action: TweeqAction.select,
+                            shift: event.modifiers.shift, control: event.modifiers.control || event.modifiers.meta }, -1);
+                    } else { root.show(); }
+                }
+            }
+        }
+    }
+    popup := TweeqPopover {
+        viewport-width: root.viewport-width; viewport-height: root.viewport-height;
+        content-width: root.side; content-height: root.side; light: root.light;
+        surface: root.light ? #fcfcfddf : #191919df;
+        outline: root.light ? #d9d9e0a6 : #74747fa6;
+        shadow: true;
+        scroll-parent(dy) => { root.scroll-parent(dy); }
+        closed(reason) => { root.cancel-drag(); }
+        pad := FocusScope {
+            width: root.side; height: root.side;
+            focus-on-click: false;
+            accessible-role: groupbox;
+            accessible-label: "Bézier control points";
+            private property <length> inset: min(10px, root.side / 4);
+            private property <length> span: max(1px, root.side - 2 * inset);
+            private property <[Point]> points: [
+                { x: inset + root.view.x1 * span, y: inset + (1 - root.view.y1) * span },
+                { x: inset + root.view.x2 * span, y: inset + (1 - root.view.y2) * span },
+            ];
+
+            pure function distance-squared(index: int, x: length, y: length) -> float {
+                let dx = (x - points[index].x) / 1px;
+                let dy = (y - points[index].y) / 1px;
+                return dx * dx + dy * dy;
+            }
+            function move-point(x: length, y: length) {
+                TweeqBridge.bezier-input({
+                    key: root.view.key, action: TweeqAction.move,
+                    x: clamp((x - inset) / span, 0, 1), y: clamp(1 - (y - inset) / span, 0, 1),
+                }, root.dragging-point);
+            }
+
+            Path {
+                x: pad.inset; y: pad.inset; width: pad.span; height: pad.span;
+                viewbox-width: 1; viewbox-height: 1;
+                stroke: root.palette.accent; stroke-width: 1px; opacity: 0.78;
+                MoveTo { x: 0; y: 1; }
+                LineTo { x: root.view.x1; y: 1 - root.view.y1; }
+                MoveTo { x: 1; y: 0; }
+                LineTo { x: root.view.x2; y: 1 - root.view.y2; }
+            }
+            BezierCurve {
+                x: pad.inset; y: pad.inset; width: pad.span; height: pad.span;
+                view: root.view; stroke: root.palette.accent; stroke-width: 2px;
+            }
+            touch := TouchArea {
+                mouse-cursor: root.dragging-point >= 0 ? grabbing : grab;
+                pointer-event(event) => {
+                    if event.kind == PointerEventKind.down && event.button == PointerEventButton.left
+                        && TweeqBridge.picker-viewport-ready() {
+                        let d1 = pad.distance-squared(0, self.mouse-x, self.mouse-y);
+                        let d2 = pad.distance-squared(1, self.mouse-x, self.mouse-y);
+                        let point = d1 <= d2 ? 0 : 1;
+                        if min(d1, d2) <= 121 && TweeqBridge.bezier-input(
+                            { key: root.view.key, action: TweeqAction.begin-number }, point) {
+                            root.dragging-point = point;
+                            pad.focus();
+                        }
+                    }
+                    if event.kind == PointerEventKind.move && root.dragging-point >= 0
+                        && TweeqBridge.picker-viewport-ready() { pad.move-point(self.mouse-x, self.mouse-y); }
+                    if event.kind == PointerEventKind.up && event.button == PointerEventButton.left && root.dragging-point >= 0 {
+                        TweeqBridge.bezier-input({ key: root.view.key, action: TweeqAction.finish }, root.dragging-point);
+                        root.dragging-point = -1;
+                    }
+                    if event.kind == PointerEventKind.cancel { root.cancel-drag(); }
+                }
+            }
+            for point[index] in pad.points: FocusScope {
+                x: point.x - 8px; y: point.y - 8px; width: 16px; height: 16px;
+                focus-on-click: false;
+                accessible-role: slider;
+                accessible-label: index == 0 ? "First Bézier point" : "Second Bézier point";
+                accessible-value: ((point.x - pad.inset) / pad.span).to-fixed(2) + ", "
+                    + (1 - (point.y - pad.inset) / pad.span).to-fixed(2);
+                key-pressed(event) => {
+                    let step = event.modifiers.shift ? 0.1 : 0.01;
+                    let dx = event.text == Key.LeftArrow ? -step : event.text == Key.RightArrow ? step : 0;
+                    let dy = event.text == Key.UpArrow ? step : event.text == Key.DownArrow ? -step : 0;
+                    if dx == 0 && dy == 0 { return reject; }
+                    if TweeqBridge.bezier-input({ key: root.view.key, action: TweeqAction.begin-number }, index) {
+                        TweeqBridge.bezier-input({ key: root.view.key, action: TweeqAction.move,
+                            x: (point.x - pad.inset) / pad.span + dx,
+                            y: 1 - (point.y - pad.inset) / pad.span + dy }, index);
+                        TweeqBridge.bezier-input({ key: root.view.key, action: TweeqAction.finish }, index);
+                    }
+                    return accept;
+                }
+                Rectangle {
+                    border-radius: 8px; border-width: parent.has-focus ? 3px : 2px; border-color: root.palette.accent;
+                    background: root.dragging-point == index || (touch.has-hover &&
+                        pad.distance-squared(index, touch.mouse-x, touch.mouse-y) <= 81)
+                        ? root.palette.accent : root.palette.surface;
+                }
+            }
+        }
+    }
+}

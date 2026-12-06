@@ -1,0 +1,126 @@
+import { TweeqAction, TweeqBridge, TweeqHeldKeys, TweeqValueAction } from "bridge.slint";
+import { TweeqStyle, TweeqPalette } from "style.slint";
+
+export component TweeqString inherits Rectangle {
+    in property <string> param-key;
+    in property <string> value;
+    in property <string> default-value;
+    in property <bool> has-default;
+    in property <bool> selected;
+    in property <bool> invalid;
+    in property <bool> light: true;
+    in property <bool> enabled: true;
+    in property <int> reset-token;
+    callback validate(string) -> bool;
+    validate(text) => { return true; }
+    private property <TweeqPalette> palette: TweeqStyle.palette(light);
+    private property <bool> editing;
+    private property <bool> rejected;
+
+    min-height: 24px;
+    max-height: 24px;
+    min-width: 24px;
+    preferred-width: 224px;
+    border-radius: 4px;
+    background: !enabled ? transparent : hover.has-hover ? palette.input-hover : palette.input;
+    border-width: !enabled ? 1px : 0px;
+    border-color: palette.border;
+    clip: true;
+
+    function preview(text: string) -> bool {
+        if !enabled || !validate(text) { return false; }
+        if !editing {
+            editing = TweeqBridge.value-input({ key: param-key, action: TweeqValueAction.begin });
+        }
+        if editing && TweeqBridge.value-input({ key: param-key, action: TweeqValueAction.text, text: text }) {
+            return true;
+        }
+        editing = false;
+        return false;
+    }
+
+    function finish(commit: bool) {
+        if editing {
+            editing = false;
+            TweeqBridge.value-input({ key: param-key,
+                action: commit ? TweeqValueAction.finish : TweeqValueAction.cancel });
+        }
+        rejected = false;
+        field.text = value;
+    }
+
+    changed value => { if !field.has-focus { field.text = value; } }
+    changed enabled => { if !enabled { finish(false); } }
+    changed reset-token => { finish(false); }
+
+    hover := TouchArea {
+        mouse-cursor: text;
+        enabled: root.enabled;
+        clicked => { field.focus(); }
+    }
+
+    ContextMenuArea {
+        Menu {
+            MenuItem { title: "Cut"; enabled: root.enabled; activated => { field.cut(); } }
+            MenuItem { title: "Copy"; enabled: root.enabled; activated => { field.copy(); } }
+            MenuItem { title: "Paste"; enabled: root.enabled; activated => { field.paste(); } }
+            if root.has-default: MenuItem {
+                title: "Reset";
+                enabled: root.enabled;
+                activated => {
+                    root.finish(false);
+                    if root.preview(root.default-value) { root.finish(true); }
+                }
+            }
+        }
+        keys := FocusScope {
+            focus-on-click: false;
+            capture-key-pressed(event) => {
+                if field.preedit-text != "" && (event.text == Key.Escape || event.text == Key.Return) {
+                    return accept;
+                }
+                if event.text == Key.Escape && (root.editing || root.rejected) {
+                    root.finish(false);
+                    field.select-all();
+                    return accept;
+                }
+                return reject;
+            }
+            field := TextInput {
+                x: 6px;
+                width: max(0px, root.width - 12px);
+                height: root.height;
+                text: root.value;
+                enabled: root.enabled;
+                single-line: true;
+                vertical-alignment: center;
+                font-family: "Geist";
+                font-size: 12px;
+                color: root.invalid || root.rejected ? root.palette.error
+                    : root.enabled ? root.palette.text : root.palette.muted;
+                selection-background-color: root.palette.accent;
+                selection-foreground-color: #fff;
+                edited => { root.rejected = !root.preview(self.text); }
+                accepted => { if !root.rejected { root.finish(true); } }
+                changed has-focus => {
+                    if !self.has-focus { root.finish(root.enabled && !root.rejected); }
+                }
+            }
+        }
+    }
+
+    if enabled && (field.has-focus || selected): Rectangle {
+        border-radius: 4px;
+        border-width: 1px;
+        border-color: root.palette.accent;
+    }
+    TouchArea {
+        enabled: root.enabled && !field.has-focus && TweeqHeldKeys.selecting;
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                TweeqBridge.input({ key: root.param-key, action: TweeqAction.select,
+                    shift: event.modifiers.shift, control: event.modifiers.control || event.modifiers.meta });
+            }
+        }
+    }
+}

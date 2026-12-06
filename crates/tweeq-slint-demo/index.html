@@ -6,11 +6,14 @@
     <title>Tweeq for Slint — interactive gallery</title>
     <link data-trunk rel="rust" data-target-name="tweeq_slint_demo_lib" href="Cargo.toml">
     <link data-trunk rel="copy-file" href="made-with-slint.svg">
+    <link data-trunk rel="copy-file" href="../tweeq-slint-build/ui/Geist-OFL.txt">
     <style>
       html, body, canvas { width: 100%; height: 100%; margin: 0; }
-      body { display: grid; grid-template-rows: minmax(0, 1fr) auto; overflow: hidden; background: #171a22; }
-      main { min-height: 0; overflow: hidden; }
-      canvas { display: block; }
+      body { display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); overflow: hidden; background: #fff; }
+      main { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
+      canvas { display: block; position: absolute; inset: 0; width: 100% !important; height: 100% !important; touch-action: none; }
+      /* Keep Slint's hidden IME input within the resized canvas when it takes focus. */
+      main > input { box-sizing: border-box; width: 100% !important; height: 100% !important; }
       footer { display: flex; gap: 16px; align-items: center; padding: 4px 16px; background: #fff; font: 14px system-ui, sans-serif; }
       footer img { display: block; width: 106px; height: auto; }
     </style>
@@ -20,6 +23,7 @@
     <footer>
       <a href="https://slint.dev/"><img src="./made-with-slint.svg" alt="Made with Slint"></a>
       <a href="../">egui gallery</a>
+      <a href="./Geist-OFL.txt">Font license</a>
     </footer>
   </body>
 </html>

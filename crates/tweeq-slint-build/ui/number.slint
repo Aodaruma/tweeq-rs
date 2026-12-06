@@ -1,75 +1,241 @@
 import { TweeqAction, TweeqBridge, TweeqNumberView } from "bridge.slint";
 import { ScrubArea } from "scrub.slint";
+import { TweeqStyle, TweeqPalette } from "style.slint";
 
 export component TweeqNumber inherits Rectangle {
+    in property <int> reset-token;
     in property <TweeqNumberView> view;
     in property <string> suffix;
-    in property <bool> light;
+    in property <image> leading-icon;
+    in property <string> leading-mark;
+    in property <length> leading-inset;
+    in property <length> trailing-inset;
+    in property <bool> round-start: true;
+    in property <bool> round-end: true;
+    in property <bool> light: true;
     in property <bool> enabled: true;
+    in property <bool> invalid;
+    in property <bool> show-bar: true;
+    in property <bool> has-default: true;
+    in property <float> origin-fraction;
+    in property <float> step-fraction;
+    in property <bool> fully-clamped;
+    in property <float> drag-sensitivity: 1;
+    in property <float> drag-horizontal: 1;
+    in property <int> range-side;
     private property <bool> editing;
-    private property <bool> invalid;
+    private property <bool> text-open;
+    private property <bool> bad-text;
     private property <bool> snap;
+    private property <bool> fine;
+    private property <bool> fast;
+    private property <bool> bar: show-bar && view.bounded;
+    private property <bool> focused: keys.has-focus || field.has-focus;
+    private property <bool> hovered: mouse.has-hover || top.has-hover || bottom.has-hover;
+    private property <bool> dragging: mouse.dragging || top.dragging || bottom.dragging;
+    private property <bool> grip-frozen;
+    private property <float> frozen-fraction;
+    private property <int> frozen-side;
+    private property <float> grip-fraction: grip-frozen ? frozen-fraction : view.fraction;
+    private property <int> grip-side: grip-frozen ? frozen-side : range-side;
+    private property <length> handle-x: root.width * view.fraction;
+    private property <length> grip-width: bar && grip-side != 0 ? root.width : min(root.width, 24px);
+    private property <length> grip-x: bar ? clamp(root.width * grip-fraction - 12px, 0px, root.width - grip-width) : 0px;
+    private property <bool> whole-grip: !bar || (grip-side == 0 && (grip-fraction <= 0 || grip-fraction >= 1));
+    private property <length> tick-gap: root.width * max(0, step-fraction);
+    private property <length> menu-x;
+    private property <length> menu-y;
+    private property <brush> ink: invalid || bad-text ? palette.error : enabled ? palette.text : palette.muted;
+    private property <TweeqPalette> palette: TweeqStyle.palette(light);
+    private property <bool> has-leading: leading-icon.width > 0 || leading-mark != "";
+    private property <length> text-start: leading-inset + (has-leading ? 21px : 4px);
 
-    min-width: 65px;
-    min-height: 28px;
-    max-height: 28px;
-    preferred-width: 210px;
-    preferred-height: 28px;
-    border-radius: 4px;
-    background: light ? #eff0f3 : #292d39;
-    border-width: 1px;
-    border-color: invalid ? #e86967 : (view.selected || keys.has-focus || field.has-focus)
-        ? #6b8cff : (light ? #cdd1da : #3d4452);
+    min-width: 0px;
+    preferred-width: 200px;
+    min-height: 24px;
+    max-height: 24px;
+    border-top-left-radius: round-start ? 4px : 0px;
+    border-bottom-left-radius: round-start ? 4px : 0px;
+    border-top-right-radius: round-end ? 4px : 0px;
+    border-bottom-right-radius: round-end ? 4px : 0px;
+    background: !enabled ? transparent : hovered ? palette.input-hover : palette.input;
     clip: true;
 
     function open-editor() {
-        if enabled && !editing && TweeqBridge.input({ key: view.key, action: TweeqAction.begin-text }) {
+        if enabled && !text-open && TweeqBridge.input({ key: view.key, action: TweeqAction.begin-text }) {
+            text-open = true;
             field.text = view.edit-text;
-            invalid = false;
+            bad-text = false;
             editing = true;
             field.focus();
             field.select-all();
         }
     }
 
-    function close-editor(commit: bool) {
-        if editing {
-            editing = false;
-            invalid = false;
+    function finish-text(commit: bool) {
+        if text-open {
+            text-open = false;
             if !commit || !TweeqBridge.input({ key: view.key, action: TweeqAction.commit-text, text: field.text }) {
                 TweeqBridge.input({ key: view.key, action: TweeqAction.cancel });
             }
+        }
+        bad-text = false;
+    }
+    changed reset-token => {
+        editing = false;
+        finish-text(false);
+        mouse.abort();
+        top.abort();
+        bottom.abort();
+    }
+
+    function start-grip() {
+        frozen-fraction = view.fraction;
+        frozen-side = range-side;
+        grip-frozen = true;
+        finish-text(true);
+    }
+
+    function end-grip() {
+        grip-frozen = false;
+        if editing && field.has-focus && enabled { open-editor(); }
+    }
+
+    function show-menu(x: length, y: length) {
+        if enabled && has-default {
+            menu-x = x;
+            menu-y = y;
+            reset-menu.show();
         }
     }
 
     changed enabled => {
         if !enabled {
-            close-editor(false);
+            editing = false;
+            finish-text(false);
             mouse.abort();
+            top.abort();
+            bottom.abort();
         }
     }
 
-    Rectangle {
-        x: 1px;
-        y: 1px;
-        height: root.height - 2px;
-        width: (root.width - 2px) * root.view.fraction;
-        background: root.light ? #d5dfff : #354970;
-        visible: root.view.bounded && !root.editing;
-        border-radius: 3px;
+    changed view => {
+        if editing && !text-open { field.text = view.edit-text; }
     }
 
-    Text {
-        x: 8px;
-        width: root.width - 16px;
+    if bar: Rectangle {
+        x: root.width * min(root.view.fraction, clamp(root.origin-fraction, 0, 1));
+        width: root.width * Math.abs(root.view.fraction - clamp(root.origin-fraction, 0, 1));
         height: root.height;
-        text: root.view.display + root.suffix;
-        color: root.light ? #202530 : #f2f4f8;
-        font-size: 13px;
+        background: !root.enabled ? root.palette.input : root.hovered ? root.palette.soft-hover : root.palette.soft;
+    }
+
+    for tick in (bar && tick-gap >= 10px ? min(128, floor(root.width / max(tick-gap, 1px))) : 0): Rectangle {
+        x: (tick + 1) * root.tick-gap;
+        width: 1px;
+        height: root.height;
+        background: root.palette.border;
+        opacity: 0.5;
+    }
+
+    if dragging && !(fully-clamped && step-fraction > 0): Rectangle {
+        private property <float> sensitivity: max(0.000001, root.drag-sensitivity);
+        private property <float> anchor: root.bar ? root.width / 1px * root.view.fraction
+            : (root.width / 2) / 1px - root.view.edit-text.to-float() / sensitivity;
+        for layer in 3: Rectangle {
+            private property <float> density: mod(-Math.log(parent.sensitivity, 10) + layer, 3);
+            private property <float> gap: Math.pow(10, density);
+            private property <float> low: clamp(density - 1, 0, 1);
+            private property <float> offset: mod(parent.anchor, gap);
+            opacity: Math.sqrt(low * low * (3 - 2 * low));
+            for dot in min(128, ceil(root.width / 1px / gap)): Rectangle {
+                width: (4 - root.drag-horizontal) * 1px;
+                height: self.width;
+                border-radius: self.width / 2;
+                x: (parent.offset + dot * parent.gap) * 1px - self.width / 2;
+                y: (root.height - self.height) / 2;
+                background: root.drag-horizontal > 0.6 ? root.palette.muted : root.palette.accent;
+            }
+        }
+    }
+
+    if bar && range-side == 0: Rectangle {
+        width: root.enabled && ((root.hovered && mouse.relative) || top.has-hover || bottom.has-hover || root.dragging) ? 3px : 1px;
+        x: clamp(root.handle-x - self.width / 2, 0px, root.width - self.width);
+        height: root.height;
+        background: root.enabled ? root.palette.accent : root.palette.muted;
+        opacity: root.enabled && (root.hovered || root.dragging) ? 1 : 0.3;
+    }
+
+    if bar && range-side != 0: Path {
+        x: root.range-side < 0 ? 0px : root.width - 4px;
+        y: (root.height - 8px) / 2;
+        width: 4px;
+        height: 8px;
+        commands: root.range-side < 0 ? "M0 0 L4 4 L0 8 Z" : "M4 0 L0 4 L4 8 Z";
+        fill: root.palette.accent;
+        opacity: root.dragging ? 1 : 0.4;
+    }
+
+    if !bar && editing && !has-leading: Text {
+        x: 5px;
+        height: root.height;
+        text: "↔";
+        color: root.palette.muted;
+        opacity: 0.55;
+        font-size: 12px;
         vertical-alignment: center;
-        horizontal-alignment: right;
-        overflow: elide;
+    }
+    if leading-icon.width > 0: Image {
+        x: 4px + root.leading-inset;
+        y: 5px;
+        width: 14px; height: 14px;
+        source: root.leading-icon;
+        colorize: root.palette.muted;
+    }
+    if leading-icon.width == 0 && leading-mark != "": Text {
+        x: 5px + root.leading-inset;
+        width: 14px;
+        height: 24px;
+        text: root.leading-mark;
+        color: root.palette.muted;
+        font-family: "Geist";
+        font-size: 12px;
+        vertical-alignment: center;
+    }
+
+    HorizontalLayout {
         visible: !root.editing;
+        padding-left: root.leading-inset + (root.has-leading ? 17px : 0px);
+        padding-right: root.trailing-inset;
+        Rectangle { horizontal-stretch: 1; }
+        Text {
+            text: root.view.display;
+            color: root.ink;
+            font-family: "Geist";
+            font-size: 12px;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 0;
+        }
+        Text {
+            text: root.suffix;
+            color: root.palette.muted;
+            font-family: "Geist";
+            font-size: 12px;
+            vertical-alignment: center;
+            horizontal-stretch: 0;
+        }
+        Rectangle { horizontal-stretch: 1; }
+    }
+
+    if !enabled || focused || view.selected: Rectangle {
+        border-top-left-radius: root.border-top-left-radius;
+        border-bottom-left-radius: root.border-bottom-left-radius;
+        border-top-right-radius: root.border-top-right-radius;
+        border-bottom-right-radius: root.border-bottom-right-radius;
+        border-width: 1px;
+        border-color: root.enabled ? root.palette.accent : root.palette.border;
     }
 
     keys := FocusScope {
@@ -77,25 +243,40 @@ export component TweeqNumber inherits Rectangle {
         focus-on-click: false;
 
         capture-key-pressed(event) => {
+            if field.preedit-text != "" && (event.text == Key.Escape || event.text == Key.Return) {
+                return accept;
+            }
             if event.text == Key.Escape {
+                if root.dragging {
+                    mouse.abort();
+                    top.abort();
+                    bottom.abort();
+                    return accept;
+                }
                 if root.editing {
-                    root.close-editor(false);
+                    root.editing = false;
+                    root.finish-text(false);
                     self.focus();
                     return accept;
                 }
-                if mouse.dragging {
-                    mouse.abort();
-                    return accept;
-                }
+            }
+            if event.text == Key.UpArrow || event.text == Key.DownArrow {
+                root.finish-text(true);
+                TweeqBridge.step-number(root.view.key, event.text == Key.UpArrow ? 1 : -1,
+                    event.modifiers.alt, event.modifiers.shift);
+                if root.editing { root.open-editor(); }
+                return accept;
             }
             if !root.editing && (event.text == Key.Return || event.text == " ") {
                 root.open-editor();
                 return accept;
             }
-            if !root.editing && (event.text == "q" || event.text == "Q") {
+            if (!root.editing || root.dragging) && (event.text == "q" || event.text == "Q") {
                 root.snap = true;
                 return accept;
             }
+            if event.text == Key.Alt { root.fine = true; }
+            if event.text == Key.Shift { root.fast = true; }
             return reject;
         }
 
@@ -104,12 +285,16 @@ export component TweeqNumber inherits Rectangle {
                 root.snap = false;
                 return accept;
             }
+            if event.text == Key.Alt { root.fine = false; }
+            if event.text == Key.Shift { root.fast = false; }
             return reject;
         }
 
         changed has-focus => {
             if !self.has-focus {
                 root.snap = false;
+                root.fine = false;
+                root.fast = false;
                 mouse.abort();
             }
         }
@@ -118,36 +303,111 @@ export component TweeqNumber inherits Rectangle {
             enabled: root.enabled && !root.editing;
             param-key: root.view.key;
             snap: root.snap;
-            relative: !root.view.bounded;
+            fine: root.fine;
+            fast: root.fast;
+            bar: root.bar;
+            relative: self.relative-at(self.mouse-x / 1px, self.mouse-y / 1px);
+            relative-at(x, y) => {
+                return !root.bar || root.range-side != 0 || Math.abs(x * 1px - root.handle-x) <= 12px;
+            }
             tap => { root.open-editor(); }
             focus-drag => { keys.focus(); }
+            menu(x, y) => { root.show-menu(x, y); }
         }
 
         field := TextInput {
-            x: 8px;
-            width: root.width - 16px;
+            x: root.text-start;
+            width: max(0px, root.width - self.x - 4px - root.trailing-inset);
             height: root.height;
             visible: root.editing;
             enabled: root.editing;
             single-line: true;
-            color: root.light ? #202530 : #f2f4f8;
-            font-size: 13px;
+            color: root.ink;
+            font-family: "Geist";
+            font-size: 12px;
             vertical-alignment: center;
-            horizontal-alignment: right;
+            horizontal-alignment: center;
+            selection-background-color: root.palette.accent;
 
             accepted => {
-                if TweeqBridge.input({ key: root.view.key, action: TweeqAction.commit-text, text: self.text }) {
+                if root.text-open && TweeqBridge.input({ key: root.view.key, action: TweeqAction.commit-text, text: self.text }) {
+                    root.text-open = false;
                     root.editing = false;
-                    root.invalid = false;
+                    root.bad-text = false;
                     keys.focus();
                 } else {
-                    root.invalid = true;
+                    root.bad-text = true;
                 }
             }
-            edited => { root.invalid = false; }
+            edited => {
+                if root.text-open {
+                    let valid = TweeqBridge.preview-number(root.view.key, self.text);
+                    root.bad-text = self.text != "" && !valid;
+                }
+            }
             changed has-focus => {
                 if !self.has-focus {
-                    root.close-editor(true);
+                    root.editing = false;
+                    root.finish-text(true);
+                    top.abort();
+                    bottom.abort();
+                }
+            }
+        }
+
+        top := ScrubArea {
+            x: root.grip-x;
+            width: root.grip-width;
+            height: root.whole-grip ? root.height : 6px;
+            enabled: root.enabled && root.editing;
+            full-width: root.width;
+            bar: root.bar;
+            param-key: root.view.key;
+            snap: root.snap;
+            fine: root.fine;
+            fast: root.fast;
+            focus-drag => { root.start-grip(); }
+            ended => { root.end-grip(); }
+            menu(x, y) => { root.show-menu(self.x + x, y); }
+        }
+
+        bottom := ScrubArea {
+            x: root.grip-x;
+            y: root.height - self.height;
+            width: root.grip-width;
+            height: 6px;
+            enabled: root.enabled && root.editing && !root.whole-grip;
+            full-width: root.width;
+            bar: root.bar;
+            param-key: root.view.key;
+            snap: root.snap;
+            fine: root.fine;
+            fast: root.fast;
+            focus-drag => { root.start-grip(); }
+            ended => { root.end-grip(); }
+            menu(x, y) => { root.show-menu(self.x + x, self.y + y); }
+        }
+    }
+
+    reset-menu := PopupWindow {
+        x: root.menu-x;
+        y: root.menu-y;
+        width: 100px;
+        height: 36px;
+        close-policy: close-on-click-outside;
+        Rectangle {
+            background: root.palette.surface;
+            border-width: 1px;
+            border-color: root.palette.border;
+            border-radius: 9px;
+            Text { text: "Reset"; color: root.palette.text; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+            TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    root.editing = false;
+                    root.finish-text(false);
+                    TweeqBridge.input({ key: root.view.key, action: TweeqAction.reset });
+                    reset-menu.close();
                 }
             }
         }

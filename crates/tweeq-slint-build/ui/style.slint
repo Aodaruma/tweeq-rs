@@ -1,0 +1,34 @@
+import "Geist.ttf";
+import "GeistMono.ttf";
+
+export struct TweeqPalette {
+    text: color,
+    muted: color,
+    border: color,
+    accent: color,
+    accent-hover: color,
+    soft: color,
+    soft-hover: color,
+    input: color,
+    input-hover: color,
+    surface: color,
+    error: color,
+}
+
+export global TweeqStyle {
+    pure public function palette(light: bool) -> TweeqPalette {
+        return {
+            text: light ? #1c2024 : #edeef0,
+            muted: light ? #60646c : #b0b4ba,
+            border: light ? #d9d9e0 : #38383f,
+            accent: light ? #0000ff : #6b66ff,
+            accent-hover: light ? #322df6 : #a4a0ff,
+            soft: light ? #e2e3ff : #292655,
+            soft-hover: light ? #d4d6ff : #36316c,
+            input: light ? #eff0f3 : #222225,
+            input-hover: light ? #e8e8ec : #2b2b30,
+            surface: light ? #fcfcfd : #191919,
+            error: light ? #ce2c31 : #ff9592,
+        };
+    }
+}

@@ -2,12 +2,12 @@
 
 Tweeq was created and continuously developed by Baku Hashimoto.
 
-This Rust/egui implementation and its MIT-licensed Vue/TypeScript reference
+This Rust/Slint implementation and its MIT-licensed Vue/TypeScript reference
 share the original copyright notice in `LICENSE`:
 
 > Copyright (c) 2025 Baku Hashimoto
 
-The Rust implementation is a port and redesign for egui. It preserves the
+The Rust implementation is a port for Slint. It preserves the
 project name, interaction research, design principles, and selected behavior;
 documented platform and visual differences remain during the alpha series.
 

@@ -1,0 +1,151 @@
+import { TweeqStyle } from "style.slint";
+
+export enum TweeqSplitMode { percent, fixed-first, fixed-second }
+
+export struct TweeqSplitSize {
+    mode: TweeqSplitMode,
+    value: float,
+}
+
+export struct TweeqPaneRect {
+    x: length,
+    y: length,
+    width: length,
+    height: length,
+}
+
+// Each host pane gets its own viewport and scroll position.
+export component TweeqPaneViewport inherits Flickable {
+    in property <TweeqPaneRect> bounds;
+    x: bounds.x; y: bounds.y;
+    width: bounds.width; height: bounds.height;
+    content-width: self.width;
+    mouse-drag-pan-enabled: false;
+    @children
+}
+
+export component TweeqPaneSplit inherits Rectangle {
+    in property <bool> light: true;
+    in property <bool> vertical;
+    in property <bool> enabled: true;
+    in property <TweeqSplitSize> size: { mode: TweeqSplitMode.percent, value: 50 };
+    in property <length> first-minimum: 40px;
+    in property <length> second-minimum: 40px;
+    out property <TweeqPaneRect> first: {
+        x: 0px, y: 0px, width: vertical ? root.width : first-extent,
+        height: vertical ? first-extent : root.height
+    };
+    out property <TweeqPaneRect> second: {
+        x: vertical ? 0px : first-extent + divider, y: vertical ? first-extent + divider : 0px,
+        width: vertical ? root.width : available - first-extent,
+        height: vertical ? available - first-extent : root.height
+    };
+    callback resize-started(TweeqSplitSize);
+    callback resize-changed(TweeqSplitSize);
+    callback resize-finished(TweeqSplitSize);
+    callback resize-cancelled(TweeqSplitSize);
+    preferred-height: 112px;
+    clip: true;
+
+    private property <length> extent: max(0px, vertical ? root.height : root.width);
+    private property <length> divider: min(1px, extent);
+    private property <length> available: extent - divider;
+    private property <length> near-min: clamp(first-minimum, 0px, available);
+    private property <length> far-min: clamp(second-minimum, 0px, available);
+    private property <length> shortage: size.mode == TweeqSplitMode.fixed-first ? available - far-min
+        : size.mode == TweeqSplitMode.fixed-second ? near-min
+        : available * near-min / max(1px, near-min + far-min);
+    private property <length> low: near-min + far-min > available ? shortage : near-min;
+    private property <length> high: near-min + far-min > available ? shortage : available - far-min;
+    private property <length> requested: size.mode == TweeqSplitMode.percent ? extent * clamp(size.value, 0, 100) / 100
+        : size.mode == TweeqSplitMode.fixed-first ? max(0px, size.value * 1px)
+        : available - max(0px, size.value * 1px);
+    private property <length> first-extent: clamp(requested, low, high);
+    private property <bool> dragging;
+    private property <length> pointer-start;
+    private property <length> first-start;
+    private property <TweeqSplitSize> before;
+    private property <TweeqSplitSize> last;
+
+    public function cancel-resize() {
+        if dragging {
+            dragging = false;
+            root.resize-cancelled(before);
+        }
+    }
+    changed enabled => { if !enabled { cancel-resize(); } }
+    changed vertical => { cancel-resize(); }
+    changed extent => { cancel-resize(); }
+    changed visible => { if !root.visible { cancel-resize(); } }
+
+    function pointer-position() -> length {
+        return vertical ? hit.y + hit.mouse-y : hit.x + hit.mouse-x;
+    }
+    function preview() {
+        let desired = first-start + pointer-position() - pointer-start;
+        let position = clamp(before.mode == TweeqSplitMode.percent
+            ? clamp(desired, min(first-start, extent * 0.1), max(first-start, extent * 0.9))
+            : desired, low, high);
+        let value = position == first-start ? before.value
+            : before.mode == TweeqSplitMode.percent ? position / extent * 100
+            : (before.mode == TweeqSplitMode.fixed-first ? position : available - position) / 1px;
+        if value != last.value {
+            last = { mode: before.mode, value: value };
+            root.resize-changed(last);
+        }
+    }
+
+    @children
+
+    grip-keys := FocusScope {
+        z: 1;
+        enabled: root.enabled;
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+        key-pressed(event) => {
+            if event.text == Key.Escape && root.dragging {
+                root.cancel-resize();
+                return accept;
+            }
+            return reject;
+        }
+        focus-lost => { root.cancel-resize(); }
+        Rectangle {
+            x: root.vertical ? 0px : root.first-extent - (self.width - root.divider) / 2;
+            y: root.vertical ? root.first-extent - (self.height - root.divider) / 2 : 0px;
+            width: root.vertical ? root.width : hit.has-hover || root.dragging ? 5px : root.divider;
+            height: root.vertical ? hit.has-hover || root.dragging ? 5px : root.divider : root.height;
+            background: root.enabled && (hit.has-hover || root.dragging)
+                ? TweeqStyle.palette(root.light).accent : TweeqStyle.palette(root.light).border;
+        }
+        hit := TouchArea {
+            x: root.vertical ? 0px : root.first-extent - 8px;
+            y: root.vertical ? root.first-extent - 8px : 0px;
+            width: root.vertical ? root.width : 17px;
+            height: root.vertical ? 17px : root.height;
+            enabled: root.enabled && root.low < root.high;
+            mouse-cursor: root.vertical ? row-resize : col-resize;
+            moved => { if root.dragging { root.preview(); } }
+            pointer-event(event) => {
+                if event.kind == PointerEventKind.cancel { root.cancel-resize(); }
+                if event.button != PointerEventButton.left { return; }
+                if event.kind == PointerEventKind.down {
+                    grip-keys.focus();
+                    root.pointer-start = root.pointer-position();
+                    root.first-start = root.first-extent;
+                    root.before = root.size;
+                    root.last = root.size;
+                    root.dragging = true;
+                    root.resize-started(root.before);
+                }
+                if event.kind == PointerEventKind.up && root.dragging {
+                    root.preview();
+                    if root.dragging {
+                        root.dragging = false;
+                        root.resize-finished(root.last);
+                    }
+                }
+            }
+        }
+    }
+}

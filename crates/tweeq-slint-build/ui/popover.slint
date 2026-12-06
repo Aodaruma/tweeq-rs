@@ -1,0 +1,102 @@
+import { TweeqStyle } from "style.slint";
+
+export enum TweeqPopoverPlacement { bottom-start, top-start, bottom, top, left, right }
+export enum TweeqPopoverClose { outside, escape, manual }
+
+export component TweeqPopoverCard inherits Rectangle {
+    in property <brush> surface;
+    in property <color> outline;
+    in property <bool> absorb-wheel;
+    background: surface;
+    border-color: outline;
+    border-width: 1px;
+    border-radius: 8px;
+    TouchArea { scroll-event(event) => { return root.absorb-wheel ? accept : reject; } }
+    @children
+}
+
+export component TweeqPopover inherits Rectangle {
+    in property <length> viewport-width;
+    in property <length> viewport-height;
+    in property <length> content-width: 220px;
+    in property <length> content-height: 80px;
+    in property <length> gap: 4px;
+    in property <bool> light-dismiss: true;
+    in property <bool> light: true;
+    in property <brush> surface: TweeqStyle.palette(light).surface;
+    in property <color> outline: TweeqStyle.palette(light).border;
+    in property <bool> shadow;
+    in property <TweeqPopoverPlacement> placement: TweeqPopoverPlacement.bottom-start;
+    out property <bool> is-open: popup.is-open;
+    out property <length> card-width: min(content-width, max(0px, viewport-width - 12px));
+    out property <length> card-height: min(content-height, max(0px, viewport-height - 12px));
+    callback closed(TweeqPopoverClose);
+    callback scroll-parent(length);
+    private property <length> ax: self.absolute-position.x;
+    private property <length> ay: self.absolute-position.y;
+    private property <bool> sideways: placement == TweeqPopoverPlacement.left || placement == TweeqPopoverPlacement.right;
+    private property <bool> above: placement == TweeqPopoverPlacement.top || placement == TweeqPopoverPlacement.top-start;
+    private property <bool> at-start: placement == TweeqPopoverPlacement.top-start || placement == TweeqPopoverPlacement.bottom-start;
+    private property <length> left: ax - gap - card-width;
+    private property <length> right: ax + root.width + gap;
+    private property <length> top: ay - gap - card-height;
+    private property <length> bottom: ay + root.height + gap;
+    private property <length> target-x: sideways
+        ? (placement == TweeqPopoverPlacement.left ? (left >= 6px ? left : right)
+            : (right + card-width <= viewport-width - 6px ? right : left))
+        : ax + (at-start ? 0px : (root.width - card-width) / 2);
+    private property <length> target-y: sideways ? ay + (root.height - card-height) / 2
+        : above ? (top >= 6px ? top : bottom)
+        : (bottom + card-height <= viewport-height - 6px ? bottom : top);
+    private property <TweeqPopoverClose> reason: TweeqPopoverClose.manual;
+
+    public function show() {
+        if !popup.is-open && card-width > 0px && card-height > 0px {
+            reason = TweeqPopoverClose.manual;
+            popup.show();
+        }
+    }
+    public function close() { dismiss(TweeqPopoverClose.manual); }
+    function dismiss(reason: TweeqPopoverClose) {
+        if popup.is-open {
+            root.reason = reason;
+            popup.close();
+        }
+    }
+    changed is-open => { if !is-open { closed(reason); } }
+
+    popup := PopupWindow {
+        x: -root.ax;
+        y: -root.ay;
+        width: root.viewport-width;
+        height: root.viewport-height;
+        close-policy: no-auto-close;
+        forward-focus: keys;
+        TouchArea {
+            clicked => { if root.light-dismiss { root.dismiss(TweeqPopoverClose.outside); } }
+            scroll-event(event) => { root.scroll-parent(event.delta-y); return accept; }
+        }
+        keys := FocusScope {
+            x: clamp(root.target-x, 6px, max(6px, root.viewport-width - root.card-width - 6px));
+            y: clamp(root.target-y, 6px, max(6px, root.viewport-height - root.card-height - 6px));
+            width: root.card-width;
+            height: root.card-height;
+            focus-on-click: false;
+            key-pressed(event) => {
+                if event.text == Key.Escape && root.light-dismiss {
+                    root.dismiss(TweeqPopoverClose.escape);
+                    return accept;
+                }
+                return reject;
+            }
+            TweeqPopoverCard {
+                surface: root.surface;
+                outline: root.outline;
+                drop-shadow-color: root.shadow ? (root.light ? #17192a33 : #0008) : transparent;
+                drop-shadow-offset-y: root.shadow ? 4px : 0px;
+                drop-shadow-blur: root.shadow ? 12px : 0px;
+                @children
+            }
+        }
+    }
+}

@@ -1,4 +1,6 @@
-use tweeq_core::{hsva_to_rgba, rgba_to_hsva};
+use tweeq_core::{apply_channel_ratio, hsva_to_rgba, rgba_to_hsva};
+
+const DRAG_WIDTH: f32 = 240.0;
 
 /// Channel edited by the Slint color controls.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -35,35 +37,85 @@ impl ColorAdjustment {
     }
 
     pub(crate) fn transform(self, mut color: ColorParameter) -> ColorParameter {
-        let [dx, dy] = self.motion;
-        if !dx.is_finite() || !dy.is_finite() {
+        if !self.motion.into_iter().all(f32::is_finite) {
             return color;
         }
-        let [h, s, v, a] = color.hsva();
-        let rgba = match self.mode {
+        let [horizontal, vertical] = [self.motion[0] / DRAG_WIDTH, -self.motion[1] / DRAG_WIDTH];
+        match self.mode {
             ColorMode::SaturationValue => {
-                hsva_to_rgba([h, dx.mul_add(0.004, s), (-dy).mul_add(0.004, v), a])
+                let [h, s, v, a] = color.hsva();
+                color.set_hsva([h, s + horizontal, v + vertical, a]);
             }
             ColorMode::Channel(channel) => {
-                let initial = match channel {
-                    ColorChannel::Red => color.rgba[0],
-                    ColorChannel::Green => color.rgba[1],
-                    ColorChannel::Blue => color.rgba[2],
-                    ColorChannel::Alpha => a,
-                    ColorChannel::Hue => h,
-                    ColorChannel::Saturation => s,
-                    ColorChannel::Value => v,
+                let initial = color.channel(channel);
+                let value = match channel {
+                    ColorChannel::Hue => (initial + horizontal).rem_euclid(1.0),
+                    ColorChannel::Value => initial + vertical,
+                    _ => initial + horizontal,
                 };
-                let value = if channel == ColorChannel::Hue {
-                    dx.mul_add(0.0025, initial).rem_euclid(1.0)
-                } else {
-                    dx.mul_add(0.004, initial)
-                };
-                color.change(channel, value)
+                color.change(channel, value);
             }
-        };
-        color.set(rgba);
+        }
         color
+    }
+
+    pub(crate) fn clamp_motion(&mut self, source: ColorParameter) {
+        let clamp_x =
+            |dx: f32, initial: f32| dx.clamp(-initial * DRAG_WIDTH, (1.0 - initial) * DRAG_WIDTH);
+        let clamp_y = |dy: f32, initial| -clamp_x(-dy, initial);
+        match self.mode {
+            ColorMode::SaturationValue => {
+                let [_, s, v, _] = source.hsva();
+                self.motion = [clamp_x(self.motion[0], s), clamp_y(self.motion[1], v)];
+            }
+            ColorMode::Channel(ColorChannel::Hue) => {}
+            ColorMode::Channel(ColorChannel::Value) => {
+                self.motion[1] = clamp_y(self.motion[1], source.channel(ColorChannel::Value));
+            }
+            ColorMode::Channel(channel) => {
+                self.motion[0] = clamp_x(self.motion[0], source.channel(channel));
+            }
+        }
+    }
+
+    #[allow(clippy::cast_possible_truncation)]
+    pub(crate) fn propagate(
+        self,
+        source: ColorParameter,
+        current: ColorParameter,
+        mut target: ColorParameter,
+    ) -> ColorParameter {
+        let [_, initial_s, initial_v, _] = source.hsva();
+        let [_, current_s, current_v, _] = current.hsva();
+        match self.mode {
+            ColorMode::SaturationValue => {
+                let [h, s, v, a] = target.hsva();
+                target.set_hsva([
+                    h,
+                    apply_channel_ratio(initial_s, current_s, s),
+                    apply_channel_ratio(initial_v, current_v, v),
+                    a,
+                ]);
+            }
+            ColorMode::Channel(ColorChannel::Hue) => return self.transform(target),
+            ColorMode::Channel(channel) => {
+                let initial = source.channel(channel);
+                let current = current.channel(channel);
+                let value = target.channel(channel);
+                let next = match channel {
+                    ColorChannel::Saturation | ColorChannel::Value => {
+                        apply_channel_ratio(initial, current, value)
+                    }
+                    _ if initial > 0.0 => {
+                        let scaled = f64::from(value) * f64::from(current) / f64::from(initial);
+                        scaled.min(1.0) as f32
+                    }
+                    _ => apply_channel_ratio(initial, current, value),
+                };
+                target.change(channel, next);
+            }
+        }
+        target
     }
 }
 
@@ -80,6 +132,7 @@ pub struct ColorView {
 pub(crate) struct ColorParameter {
     pub(crate) rgba: [f32; 4],
     pub(crate) hue: f32,
+    saturation: f32,
 }
 
 impl ColorParameter {
@@ -87,6 +140,7 @@ impl ColorParameter {
         let mut parameter = Self {
             rgba: [0.0, 0.0, 0.0, 1.0],
             hue: 0.0,
+            saturation: 0.0,
         };
         parameter.set(rgba);
         parameter
@@ -97,42 +151,53 @@ impl ColorParameter {
             return;
         }
         self.rgba = rgba.map(|value| value.clamp(0.0, 1.0));
-        let [hue, saturation, _, _] = rgba_to_hsva(self.rgba);
+        let [hue, saturation, value, _] = rgba_to_hsva(self.rgba);
         if saturation > f32::EPSILON {
             self.hue = hue;
+        }
+        if value > 0.0 {
+            self.saturation = saturation;
         }
     }
 
     pub(crate) fn hsva(self) -> [f32; 4] {
         let mut hsva = rgba_to_hsva(self.rgba);
         hsva[0] = self.hue;
+        hsva[1] = self.saturation;
         hsva
     }
 
-    pub(crate) fn change(&mut self, channel: ColorChannel, value: f32) -> [f32; 4] {
-        let value = value.clamp(0.0, 1.0);
-        let mut rgba = self.rgba;
-        let mut hsva = self.hsva();
+    pub(crate) fn set_hsva(&mut self, hsva: [f32; 4]) {
+        self.hue = hsva[0].rem_euclid(1.0);
+        self.saturation = hsva[1].clamp(0.0, 1.0);
+        self.rgba = hsva_to_rgba(hsva);
+    }
+
+    fn channel(self, channel: ColorChannel) -> f32 {
         match channel {
-            ColorChannel::Red => rgba[0] = value,
-            ColorChannel::Green => rgba[1] = value,
-            ColorChannel::Blue => rgba[2] = value,
-            ColorChannel::Alpha => rgba[3] = value,
-            ColorChannel::Hue => {
-                self.hue = value.rem_euclid(1.0);
-                hsva[0] = self.hue;
-                return hsva_to_rgba(hsva);
-            }
-            ColorChannel::Saturation => {
-                hsva[1] = value;
-                return hsva_to_rgba(hsva);
-            }
-            ColorChannel::Value => {
-                hsva[2] = value;
-                return hsva_to_rgba(hsva);
-            }
+            ColorChannel::Red => self.rgba[0],
+            ColorChannel::Green => self.rgba[1],
+            ColorChannel::Blue => self.rgba[2],
+            ColorChannel::Alpha => self.rgba[3],
+            ColorChannel::Hue => self.hue,
+            ColorChannel::Saturation => self.saturation,
+            ColorChannel::Value => self.rgba[0].max(self.rgba[1]).max(self.rgba[2]),
         }
-        rgba
+    }
+
+    pub(crate) fn change(&mut self, channel: ColorChannel, value: f32) {
+        let value = value.clamp(0.0, 1.0);
+        let [hue, saturation, brightness, alpha] = self.hsva();
+        let [red, green, blue, _] = self.rgba;
+        match channel {
+            ColorChannel::Red => self.set([value, green, blue, alpha]),
+            ColorChannel::Green => self.set([red, value, blue, alpha]),
+            ColorChannel::Blue => self.set([red, green, value, alpha]),
+            ColorChannel::Alpha => self.rgba[3] = value,
+            ColorChannel::Hue => self.set_hsva([value, saturation, brightness, alpha]),
+            ColorChannel::Saturation => self.set_hsva([hue, value, brightness, alpha]),
+            ColorChannel::Value => self.set_hsva([hue, saturation, value, alpha]),
+        }
     }
 }
 

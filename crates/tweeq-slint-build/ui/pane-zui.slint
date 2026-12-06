@@ -1,0 +1,198 @@
+import { TweeqStyle } from "style.slint";
+
+export struct TweeqZuiTransform { x: float, y: float, scale: float }
+export struct TweeqWorldPoint { x: float, y: float }
+export struct TweeqWorldRect { left: float, top: float, right: float, bottom: float }
+export struct TweeqZuiMotion { anchor: Point, dx: length, dy: length, factor: float }
+
+enum CameraGesture { idle, wheel, middle, pinch }
+
+export component TweeqPaneZUI inherits Rectangle {
+    in property <bool> light: true;
+    in property <bool> enabled: true;
+    in property <bool> dots;
+    in property <bool> pinch-enabled: true;
+    // The host sets this before Slint receives a second raw contact.
+    in property <bool> touch-blocked;
+    in property <length> world-width: 1024px;
+    in property <length> world-height: 1024px;
+    in property <TweeqZuiTransform> transform: { scale: 1 };
+    out property <TweeqZuiTransform> view: gesture == CameraGesture.idle ? safe(transform) : draft;
+    out property <TweeqWorldRect> visible-world: {
+        left: view.x, top: view.y, right: view.x + root.width / 1px / view.scale,
+        bottom: view.y + root.height / 1px / view.scale
+    };
+    out property <bool> gesture-active: gesture != CameraGesture.idle;
+    pure callback apply-motion(TweeqZuiTransform, TweeqZuiMotion) -> TweeqZuiTransform;
+    callback transform-started(TweeqZuiTransform);
+    callback transform-preview(TweeqZuiTransform);
+    callback transform-committed(TweeqZuiTransform);
+    callback transform-cancelled(TweeqZuiTransform);
+
+    clip: true;
+    private property <CameraGesture> gesture;
+    private property <TweeqZuiTransform> before;
+    private property <TweeqZuiTransform> draft;
+    private property <Point> origin;
+    private property <length> cell: 20px * view.scale;
+    private property <length> spacing: cell * max(1, ceil(max(8px, root.width / 170, root.height / 170) / cell));
+    private property <float> fade: clamp((view.scale - 0.1) / 0.3, 0, 1);
+    private property <length> dot-x: phase(-view.x * view.scale * 1px);
+    private property <length> dot-y: phase(-view.y * view.scale * 1px);
+
+    pure function phase(value: length) -> length { return value - floor(value / spacing) * spacing; }
+    pure function safe(value: TweeqZuiTransform) -> TweeqZuiTransform {
+        return { x: value.x, y: value.y, scale: clamp(value.scale, 0.05, 32) };
+    }
+    pure function same(a: TweeqZuiTransform, b: TweeqZuiTransform) -> bool {
+        return a.x == b.x && a.y == b.y && a.scale == b.scale;
+    }
+    pure public function project(world: TweeqWorldPoint) -> Point {
+        return { x: (world.x - view.x) * view.scale * 1px, y: (world.y - view.y) * view.scale * 1px };
+    }
+    pure public function unproject(screen: Point) -> TweeqWorldPoint {
+        return { x: view.x + screen.x / 1px / view.scale, y: view.y + screen.y / 1px / view.scale };
+    }
+    pure public function accepts-touch-at(x: length, y: length) -> bool {
+        let pos = root.absolute-position;
+        return enabled && root.visible && x >= pos.x && y >= pos.y &&
+            x < pos.x + root.width && y < pos.y + root.height;
+    }
+    apply-motion(base, motion) => {
+        let scale = clamp(base.scale * motion.factor, 0.05, 32);
+        return { x: base.x + (motion.anchor.x / base.scale - (motion.anchor.x + motion.dx) / scale) / 1px,
+                 y: base.y + (motion.anchor.y / base.scale - (motion.anchor.y + motion.dy) / scale) / 1px,
+                 scale: scale };
+    }
+
+    function start(kind: CameraGesture, point: Point) {
+        before = safe(transform);
+        draft = before;
+        origin = point;
+        gesture = kind;
+        root.transform-started(before);
+    }
+    function update(base: TweeqZuiTransform, motion: TweeqZuiMotion) {
+        let next = safe(root.apply-motion(base, motion));
+        if !same(next, draft) {
+            draft = next;
+            root.transform-preview(draft);
+        }
+    }
+    function finish() {
+        if gesture-active {
+            let result = draft;
+            settle.stop();
+            gesture = CameraGesture.idle;
+            root.transform-committed(result);
+        }
+    }
+    public function cancel-gesture() {
+        if gesture-active {
+            settle.stop();
+            gesture = CameraGesture.idle;
+            root.transform-cancelled(before);
+        }
+    }
+    changed transform => { if gesture-active && !same(safe(transform), before) { cancel-gesture(); } }
+    changed enabled => { if !enabled { cancel-gesture(); } }
+    changed visible => { if !root.visible { cancel-gesture(); } }
+    changed width => { cancel-gesture(); }
+    changed height => { cancel-gesture(); }
+
+    // A host can route middle-button input ahead of child controls that grab all buttons.
+    public function begin-pan(point: Point) -> bool {
+        if !enabled || !root.visible || point.x < 0px || point.y < 0px ||
+            point.x >= root.width || point.y >= root.height || gesture == CameraGesture.pinch {
+            return false;
+        }
+        if gesture == CameraGesture.wheel { finish(); }
+        if gesture-active { return false; }
+        keys.focus();
+        start(CameraGesture.middle, point);
+        return true;
+    }
+    public function pan-to(point: Point) {
+        if gesture == CameraGesture.middle {
+            update(before, { anchor: origin, dx: point.x - origin.x, dy: point.y - origin.y, factor: 1 });
+        }
+    }
+    public function end-pan() { if gesture == CameraGesture.middle { finish(); } }
+    settle := Timer {
+        interval: 300ms; running: false;
+        triggered => { if root.gesture == CameraGesture.wheel { root.finish(); } else { self.stop(); } }
+    }
+
+    if root.dots && root.fade > 0: Rectangle {
+        opacity: root.fade * root.fade * (3 - 2 * root.fade) * 0.32;
+        for row in ceil(root.height / root.spacing) + 1: Rectangle {
+            x: 0px; width: root.width; height: root.spacing;
+            y: row * root.spacing + root.dot-y - root.spacing;
+            for col in ceil(root.width / root.spacing) + 1: Rectangle {
+                x: col * root.spacing + root.dot-x - root.spacing;
+                y: 0px;
+                width: 2px; height: 2px; border-radius: 1px;
+                background: TweeqStyle.palette(root.light).muted;
+            }
+        }
+    }
+    keys := FocusScope {
+        focus-on-click: false; focus-on-tab-navigation: false;
+        key-pressed(event) => {
+            if event.text == Key.Escape && root.gesture-active { root.cancel-gesture(); return accept; }
+            return reject;
+        }
+        focus-lost(reason) => { if reason == FocusReason.window-activation { root.cancel-gesture(); } }
+        pinch := ScaleRotateGestureHandler {
+            enabled: root.enabled && root.pinch-enabled;
+            started => {
+                root.cancel-gesture();
+                root.start(CameraGesture.pinch, self.center);
+            }
+            updated => {
+                if root.gesture == CameraGesture.pinch {
+                    root.update(root.before, { anchor: root.origin, dx: self.center.x - root.origin.x,
+                        dy: self.center.y - root.origin.y, factor: self.scale });
+                }
+            }
+            ended => { if root.gesture == CameraGesture.pinch { root.finish(); } }
+            cancelled => { if root.gesture == CameraGesture.pinch { root.cancel-gesture(); } }
+            TouchArea {
+                enabled: root.enabled;
+                mouse-cursor: root.gesture == CameraGesture.middle ? grabbing : default;
+                pointer-event(event) => {
+                    if event.kind == PointerEventKind.cancel && root.gesture == CameraGesture.middle { root.cancel-gesture(); }
+                    if event.button == PointerEventButton.middle {
+                        let point = { x: self.mouse-x, y: self.mouse-y };
+                        if event.kind == PointerEventKind.down { root.begin-pan(point); }
+                        if event.kind == PointerEventKind.up { root.pan-to(point); root.end-pan(); }
+                    }
+                }
+                moved => { root.pan-to({ x: self.mouse-x, y: self.mouse-y }); }
+                scroll-event(event) => {
+                    if root.gesture-active && root.gesture != CameraGesture.wheel { return accept; }
+                    if (event.modifiers.alt && event.delta-y == 0px) ||
+                        (event.delta-x == 0px && event.delta-y == 0px) { return reject; }
+                    let point = { x: self.mouse-x, y: self.mouse-y };
+                    if !root.gesture-active { root.start(CameraGesture.wheel, point); }
+                    if event.modifiers.alt {
+                        root.update(root.draft, { anchor: point, factor: pow(1.003, event.delta-y / 1px) });
+                    } else {
+                        root.update(root.draft, { anchor: point, dx: event.delta-x, dy: event.delta-y, factor: 1 });
+                    }
+                    if settle.running { settle.restart(); } else { settle.start(); }
+                    return accept;
+                }
+                Rectangle {
+                    x: -root.view.x * root.view.scale * 1px;
+                    y: -root.view.y * root.view.scale * 1px;
+                    width: root.world-width; height: root.world-height;
+                    transform-origin: { x: 0px, y: 0px };
+                    transform-scale: root.view.scale;
+                    @children
+                }
+            }
+            if root.touch-blocked: TouchArea { z: 1; }
+        }
+    }
+}

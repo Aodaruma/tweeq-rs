@@ -1,0 +1,316 @@
+import { TweeqAction, TweeqBridge, TweeqValueAction, TweeqChoiceOption } from "bridge.slint";
+import { TweeqStyle, TweeqPalette } from "style.slint";
+
+export component ChoiceControl inherits Rectangle {
+    in property <string> param-key;
+    in property <[TweeqChoiceOption]> options;
+    in property <int> value: -1;
+    in property <bool> selected;
+    in property <bool> enabled: true;
+    in property <bool> light: true;
+    out property <TweeqPalette> palette: TweeqStyle.palette(light);
+    preferred-width: 224px;
+    min-width: 24px;
+    horizontal-stretch: 1;
+    border-radius: 4px;
+    opacity: enabled ? 1 : 0.5;
+    clip: true;
+
+    public function begin-choice() -> bool {
+        return enabled && options.length > 0 && TweeqBridge.value-input({ key: param-key, action: TweeqValueAction.begin });
+    }
+    public function preview-choice(index: int) {
+        if enabled && options.length > 0 {
+            TweeqBridge.value-input({ key: param-key, action: TweeqValueAction.choice,
+                index: clamp(index, 0, options.length - 1) });
+        }
+    }
+    public function finish-choice(commit: bool) {
+        TweeqBridge.value-input({ key: param-key, action: commit ? TweeqValueAction.finish : TweeqValueAction.cancel });
+    }
+    public function choose(index: int) {
+        if enabled && options.length > 0 && clamp(index, 0, options.length - 1) != value && begin-choice() {
+            preview-choice(index);
+            finish-choice(true);
+        }
+    }
+    public function select-parameter(shift: bool, control: bool) {
+        TweeqBridge.input({ key: param-key, action: TweeqAction.select, shift: shift, control: control });
+    }
+}
+
+export component TweeqRadio inherits ChoiceControl {
+    private property <bool> tracking;
+    private property <bool> icons: icon-ruler.preferred-width > 0px;
+    // The ruler keeps the layout breakpoint independent of the visible segment mode.
+    private property <bool> full-row: root.width >= ruler.preferred-width;
+    private property <bool> icon-row: !full-row && icons && root.width >= root.options.length * 25px - 1px;
+    private property <bool> vertical: !full-row && !icon-row;
+    private property <bool> label-mode: full-row || (vertical && (!icons || root.width >= 70px));
+    private property <length> stride: vertical ? 25px : (root.width + 1px) / max(1, root.options.length);
+    // The measurement-only layouts must not contribute a maximum width.
+    max-width: 1000000px;
+    min-height: vertical ? max(24px, root.options.length * 25px - 1px) : 24px;
+    preferred-height: self.min-height;
+    max-height: self.min-height;
+    background: root.palette.input;
+    accessible-role: radio-group;
+    accessible-enabled: root.enabled;
+
+    function select-at() {
+        root.preview-choice(floor((vertical ? touch.mouse-y : touch.mouse-x) / max(1px, stride)));
+    }
+    function abort() {
+        if tracking {
+            tracking = false;
+            root.finish-choice(false);
+        }
+    }
+    changed options => { abort(); }
+    changed enabled => { if !root.enabled { abort(); } }
+
+    Rectangle {
+        width: 0px;
+        height: 0px;
+        visible: false;
+        ruler := HorizontalLayout {
+            spacing: 1px;
+            for option in root.options: HorizontalLayout {
+                padding: 9px;
+                spacing: 5px;
+                if option.icon.width > 0: Rectangle { width: 18px; }
+                Text { text: option.label; font-family: "Geist"; font-size: 12px; }
+            }
+        }
+        icon-ruler := HorizontalLayout {
+            for option in root.options: Rectangle { width: option.icon.width > 0 ? 18px : 0px; }
+        }
+    }
+
+    if root.value >= 0 && root.value < root.options.length: Rectangle {
+        x: root.vertical ? 0px : root.stride * root.value;
+        y: root.vertical ? root.stride * root.value : 0px;
+        width: root.vertical ? root.width : root.stride - 1px;
+        height: 24px;
+        border-radius: 4px;
+        background: root.tracking ? root.palette.accent-hover : root.palette.accent;
+        animate x, y { duration: root.tracking ? 0ms : 150ms; }
+    }
+    for option[index] in root.options: Rectangle {
+        x: root.vertical ? 0px : root.stride * index;
+        y: root.vertical ? root.stride * index : 0px;
+        width: root.vertical ? root.width : root.stride - 1px;
+        height: 24px;
+        border-radius: 4px;
+        accessible-role: radio-button;
+        accessible-label: option.label;
+        accessible-enabled: root.enabled;
+        accessible-checked: index == root.value;
+        accessible-action-default => { root.choose(index); }
+        background: index != root.value && touch.has-hover &&
+            floor((root.vertical ? touch.mouse-y : touch.mouse-x) / max(1px, root.stride)) == index
+            ? root.palette.input-hover : transparent;
+        HorizontalLayout {
+            padding: 3px;
+            spacing: 4px;
+            Rectangle { horizontal-stretch: 1; }
+            if option.icon.width > 0: Image {
+                source: option.icon;
+                width: 18px; height: 18px;
+                colorize: index == root.value ? #fff : root.palette.text;
+            }
+            if root.label-mode || option.icon.width == 0: Text {
+                text: option.label;
+                color: index == root.value ? #fff : root.palette.text;
+                font-family: "Geist";
+                font-size: 12px;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            Rectangle { horizontal-stretch: 1; }
+        }
+    }
+    if keys.has-focus || root.selected: Rectangle {
+        border-radius: 4px;
+        border-width: 1px;
+        border-color: root.palette.accent;
+    }
+    keys := FocusScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        changed has-focus => { if !self.has-focus { root.abort(); } }
+        key-pressed(event) => {
+            if event.text == Key.Escape && root.tracking { root.abort(); return accept; }
+            if root.tracking || root.options.length == 0 { return reject; }
+            if event.text == Key.LeftArrow || event.text == Key.UpArrow ||
+                event.text == Key.RightArrow || event.text == Key.DownArrow {
+                let direction = event.text == Key.LeftArrow || event.text == Key.UpArrow ? -1 : 1;
+                root.choose(mod(max(0, root.value) + direction + root.options.length, root.options.length));
+                return accept;
+            }
+            if event.text == Key.Home || event.text == Key.End || event.text == " " {
+                root.choose(event.text == Key.End ? root.options.length - 1 : event.text == " " ? max(0, root.value) : 0);
+                return accept;
+            }
+            return reject;
+        }
+        touch := TouchArea {
+            enabled: root.enabled && root.options.length > 0;
+            mouse-cursor: pointer;
+            pointer-event(event) => {
+                if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                    keys.focus();
+                    if event.modifiers.control || event.modifiers.meta || event.modifiers.shift {
+                        root.select-parameter(event.modifiers.shift, event.modifiers.control || event.modifiers.meta);
+                    } else {
+                        root.tracking = root.begin-choice();
+                        if root.tracking { root.select-at(); }
+                    }
+                }
+                if root.tracking && event.kind == PointerEventKind.move { root.select-at(); }
+                if root.tracking && event.kind == PointerEventKind.up && event.button == PointerEventButton.left {
+                    root.select-at();
+                    root.tracking = false;
+                    root.finish-choice(true);
+                }
+                if event.kind == PointerEventKind.cancel { root.abort(); }
+            }
+        }
+    }
+}
+
+export component TweeqDrum inherits ChoiceControl {
+    in property <float> position: root.value;
+    in property <length> cell-width;
+    private property <bool> pending;
+    private property <bool> dragging;
+    private property <length> threshold;
+    private property <length> start-x;
+    private property <length> start-y;
+    private property <length> last-x;
+    private property <length> wheel;
+    private property <string> prefix;
+    private property <bool> can-use: root.enabled && root.options.length > 0;
+    private property <length> cell: cell-width > 0px ? cell-width : clamp(root.width / 4, 40px, 80px);
+    min-height: 24px;
+    max-height: 24px;
+    background: touch.has-hover ? root.palette.input-hover : root.palette.input;
+    accessible-role: spinbox;
+    accessible-enabled: can-use;
+    accessible-value: root.value >= 0 && root.value < root.options.length ? root.options[root.value].label : "";
+    accessible-action-increment => { root.choose(root.value + 1); }
+    accessible-action-decrement => { root.choose(root.value - 1); }
+
+    function abort() {
+        pending = false;
+        if dragging {
+            dragging = false;
+            root.finish-choice(false);
+        }
+    }
+    changed options => { abort(); prefix = ""; wheel = 0px; }
+    changed enabled => { if !root.enabled { abort(); } }
+
+    type-timeout := Timer {
+        interval: 800ms;
+        running: false;
+        triggered => { root.prefix = ""; self.stop(); }
+    }
+
+    Rectangle {
+        x: (root.width - 1px) / 2;
+        width: 1px;
+        background: root.light ? root.palette.soft : root.palette.accent;
+    }
+    for option[index] in root.options: Rectangle {
+        private property <length> center-x: root.width / 2 + (index - max(0, root.position)) * root.cell;
+        x: center-x - root.cell / 2;
+        width: root.cell;
+        height: 24px;
+        animate x { duration: root.dragging ? 0ms : 150ms; }
+        opacity: index == root.value ? 1 : clamp(min(center-x, root.width - center-x) / max(1px, root.cell * 0.6), 0, 1) * 0.8;
+        Text {
+            text: option.label;
+            font-family: "Geist";
+            font-size: 12px;
+            color: index == root.value ? root.palette.text : root.palette.muted;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        Rectangle { x: (parent.width - 1px) / 2; y: 20px; width: 1px; height: 3px; background: root.palette.border; }
+    }
+    if keys.has-focus || root.selected: Rectangle {
+        border-radius: 4px;
+        border-width: 1px;
+        border-color: root.palette.accent;
+    }
+    keys := FocusScope {
+        enabled: root.can-use;
+        focus-on-click: false;
+        changed has-focus => {
+            if !self.has-focus { root.abort(); root.prefix = ""; type-timeout.stop(); }
+        }
+        key-pressed(event) => {
+            if event.text == Key.Escape && root.pending { root.abort(); return accept; }
+            if root.pending || event.modifiers.control || event.modifiers.meta || event.modifiers.alt { return reject; }
+            if event.text == Key.LeftArrow || event.text == Key.UpArrow { root.choose(root.value - 1); return accept; }
+            if event.text == Key.RightArrow || event.text == Key.DownArrow { root.choose(root.value + 1); return accept; }
+            if event.text.character-count == 1 {
+                root.prefix = root.prefix + event.text.to-lowercase();
+                type-timeout.stop();
+                type-timeout.start();
+                if TweeqBridge.value-input({ key: root.param-key, action: TweeqValueAction.type-ahead,
+                    text: root.prefix, options: root.options }) { return accept; }
+            }
+            return reject;
+        }
+        touch := TouchArea {
+            enabled: root.can-use;
+            mouse-cursor: ew-resize;
+            scroll-event(event) => {
+                if root.pending { return accept; }
+                root.wheel = root.wheel + (event.delta-x == 0px ? -event.delta-y : -event.delta-x);
+                let steps = root.wheel >= 0px ? floor(root.wheel / 24px) : ceil(root.wheel / 24px);
+                if steps != 0 { root.wheel -= steps * 24px; root.choose(root.value + steps); }
+                return accept;
+            }
+            pointer-event(event) => {
+                if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                    keys.focus();
+                    root.pending = true;
+                    root.threshold = event.touch-finger-id == 0 ? 3px : 5px;
+                    root.start-x = self.mouse-x;
+                    root.start-y = self.mouse-y;
+                    root.last-x = self.mouse-x;
+                }
+                if event.kind == PointerEventKind.move && root.pending {
+                    if !root.dragging && Math.pow((self.mouse-x - root.start-x) / root.threshold, 2)
+                        + Math.pow((self.mouse-y - root.start-y) / root.threshold, 2) >= 1 {
+                        root.dragging = TweeqBridge.value-input({ key: root.param-key, action: TweeqValueAction.begin-drum,
+                            index: root.options.length, capture: event.touch-finger-id == 0 });
+                    }
+                    if root.dragging {
+                        TweeqBridge.value-input({ key: root.param-key, action: TweeqValueAction.move-drum,
+                            dx: (self.mouse-x - root.last-x) / 1px });
+                        root.last-x = self.mouse-x;
+                    }
+                }
+                if event.kind == PointerEventKind.up && event.button == PointerEventButton.left && root.pending {
+                    root.pending = false;
+                    if root.dragging {
+                        root.dragging = false;
+                        root.finish-choice(true);
+                    } else if self.has-hover {
+                        if event.modifiers.control || event.modifiers.meta || event.modifiers.shift {
+                            root.select-parameter(event.modifiers.shift, event.modifiers.control || event.modifiers.meta);
+                        } else {
+                            root.choose(max(0, root.value) + round((self.mouse-x - root.width / 2) / root.cell));
+                        }
+                    }
+                }
+                if event.kind == PointerEventKind.cancel { root.abort(); }
+            }
+        }
+    }
+}

@@ -1,0 +1,76 @@
+import { TweeqStyle, TweeqPalette } from "style.slint";
+
+export struct TweeqRulerMark {
+    x: float,
+    label: string,
+    opacity: float,
+}
+
+export component TweeqRuler inherits Rectangle {
+    in property <[TweeqRulerMark]> marks;
+    in property <[float]> grid-x;
+    in property <bool> valid;
+    in property <bool> enabled: true;
+    in property <bool> light: true;
+    callback resized(float);
+    // The host converts local pixels to an unrounded value. A round-trippable
+    // string keeps absolute values out of Slint's 32-bit float properties.
+    callback value-at-x(float) -> string;
+    callback drag-started();
+    callback drag(string);
+    callback drag-ended(bool);
+    preferred-height: 24px;
+    clip: true;
+
+    private property <bool> dragging;
+    private property <TweeqPalette> palette: TweeqStyle.palette(light);
+    changed width => { root.resized(root.width / 1px); }
+    changed valid => { if !valid { root.end-drag(true); } }
+    changed enabled => { if !enabled { root.end-drag(true); } }
+    changed visible => { if !root.visible { root.end-drag(true); } }
+    function emit-value() {
+        root.drag(root.value-at-x(pointer.mouse-x / 1px));
+    }
+    function end-drag(cancelled: bool) {
+        if dragging {
+            dragging = false;
+            root.drag-ended(cancelled);
+        }
+    }
+
+    for position in grid-x: Rectangle {
+        x: position * 1px; y: 0px; width: 1px; height: root.height;
+        visible: root.valid;
+        background: root.palette.border;
+    }
+    pointer := TouchArea {
+        enabled: root.valid && root.enabled;
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                root.dragging = true;
+                root.drag-started();
+                if root.dragging { root.emit-value(); }
+            }
+            if event.kind == PointerEventKind.up && event.button == PointerEventButton.left && root.dragging {
+                root.emit-value();
+                root.end-drag(false);
+            }
+            if event.kind == PointerEventKind.cancel { root.end-drag(true); }
+        }
+        moved => { if root.dragging { root.emit-value(); } }
+        @children
+    }
+    for mark in marks: Rectangle {
+        x: mark.x * 1px; y: 0px; width: 1px; height: root.height;
+        visible: root.valid;
+        opacity: mark.opacity;
+        background: root.palette.muted;
+        Text {
+            x: 4px; y: 0px;
+            text: mark.label;
+            font-family: "Geist";
+            font-size: 9px;
+            color: root.palette.muted;
+        }
+    }
+}

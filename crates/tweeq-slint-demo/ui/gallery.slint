@@ -1,85 +1,641 @@
-import { Button, CheckBox, ScrollView, VerticalBox } from "std-widgets.slint";
+import { Button, CheckBox, Palette, ScrollView } from "std-widgets.slint";
 import { TweeqNumber, TweeqAngle, TweeqColor, TweeqNumberView, TweeqColorView } from "@tweeq";
+import { TweeqButton, TweeqButtonToggle, TweeqCheckbox, TweeqSwitch, TweeqString, TweeqRadio, TweeqDrum, TweeqChoiceOption } from "@tweeq";
+import { TweeqRoot } from "@tweeq";
+import { TweeqDropdown, TweeqPopover, TweeqPopoverClose, TweeqTooltip } from "@tweeq";
+import { TweeqParameterGrid, TweeqParameterGroup, TweeqParameterHeading, TweeqParameterLabel, TweeqParameterRow } from "@tweeq";
+import { TweeqVec, TweeqVecAxis, TweeqTranslate, TweeqTranslateView, TweeqTranslateBounds, TweeqPosition, TweeqSize } from "@tweeq";
+export { TweeqVecAxis, TweeqTranslateView, TweeqTranslateBounds } from "@tweeq";
+import { TweeqTimecode, TweeqTimecodeView, TweeqCubicBezier, TweeqBezierView } from "@tweeq";
+export { TweeqTimecodeView, TweeqTimecodeDigit, TweeqBezierView } from "@tweeq";
+import { TweeqCode, TweeqComplex, TweeqComplexField, TweeqShuffle } from "@tweeq";
+export { TweeqComplexField, TweeqComplexKind } from "@tweeq";
 export { TweeqAction, TweeqBridge, TweeqChannel, TweeqColorMode, TweeqColorView, TweeqInput, TweeqNumberView } from "@tweeq";
+export { TweeqValueAction, TweeqValueInput } from "@tweeq";
+import { WorkspaceExamples } from "workspace.slint";
+export { GalleryTimelineDisplay, GalleryWorkspace } from "workspace.slint";
+import { ModalExamples } from "modal-examples.slint";
+export { GalleryModal } from "modal-examples.slint";
+import { AppToolEntries, GalleryTools } from "app-tools.slint";
+export { GalleryAppTools } from "app-tools.slint";
+import { AppShellView } from "app-shell-view.slint";
+export { ShellCamera, TweeqZuiMotion, TweeqZuiTransform } from "app-shell-view.slint";
 
 export struct GalleryRow {
     label: string,
-    description: string,
+    suffix: string,
     number: TweeqNumberView,
-    angle: bool,
     rotation: float,
+    step-fraction: float,
+    range-side: int,
+    has-default: bool,
+    drag-sensitivity: float,
+    drag-horizontal: float,
+}
+
+export struct GalleryBounds {
+    key: string,
+    x: float,
+    y: float,
+    width: float,
+    height: float,
+}
+
+export struct GalleryInputs {
+    toggle: bool,
+    checkbox: bool,
+    switch-value: bool,
+    string-value: string,
+    radio: int,
+    drum: int,
+    dropdown: int,
+    dropdown-selected: bool,
+    drum-position: float,
+    toggle-selected: bool,
+    checkbox-selected: bool,
+    switch-selected: bool,
+    string-selected: bool,
+    radio-selected: bool,
+    drum-selected: bool,
+}
+
+component ParameterLabel inherits TweeqParameterLabel {}
+component ParameterRow inherits TweeqParameterRow {}
+
+component GalleryNumberRow inherits ParameterRow {
+    in property <GalleryRow> data;
+    in property <bool> light;
+    out property <Point> input-position: field.absolute-position;
+    out property <length> input-width: field.width;
+    ParameterLabel { text: root.data.label; light: root.light; }
+    field := TweeqNumber {
+        view: root.data.number;
+        suffix: root.data.suffix;
+        light: root.light;
+        step-fraction: root.data.step-fraction;
+        range-side: root.data.range-side;
+        has-default: root.data.has-default;
+        drag-sensitivity: root.data.drag-sensitivity;
+        drag-horizontal: root.data.drag-horizontal;
+    }
 }
 
 export component Gallery inherits Window {
-    title: "Tweeq Slint Gallery";
-    preferred-width: 660px;
-    preferred-height: 655px;
-    min-width: 310px;
-    min-height: 320px;
-    background: light ? #f8f9fc : #171a22;
+    title: "Tweeq for Slint";
+    preferred-width: 620px;
+    preferred-height: 640px;
+    min-width: 265px;
+    min-height: 240px;
+    background: light ? #fff : #111;
+    default-font-size: 12px;
+    default-font-family: "Geist";
 
     in-out property <[GalleryRow]> rows;
     in property <TweeqColorView> color-a;
     in property <TweeqColorView> color-b;
-    in property <string> event-log: "Ready";
+    in property <TweeqColorView> color-compact;
+    in property <string> hex-a;
+    in property <string> hex-b;
+    in property <GalleryInputs> parameters;
+    in property <[TweeqVecAxis]> vector-axes;
+    in property <[TweeqVecAxis]> position-axes;
+    in property <[TweeqVecAxis]> size-axes;
+    in property <TweeqTranslateView> translate-view;
+    in property <TweeqTranslateView> position-view;
+    in property <TweeqTranslateBounds> translate-bounds;
+    in property <TweeqTranslateBounds> position-bounds;
+    in-out property <bool> size-linked: true;
+    private property <bool> smpte;
+    in property <TweeqTimecodeView> timecode-view;
+    in property <TweeqTimecodeView> timecode-30-view;
+    in property <TweeqBezierView> bezier-view;
+    in property <[TweeqComplexField]> complex-fields;
+    in property <string> shuffle-value;
+    in property <string> numeric-shuffle-value;
+    in property <string> committed-name;
+    in property <string> object-revision;
+    in property <bool> code-readonly;
+    in property <string> code-value;
+    private property <bool> action-fired;
+    private property <bool> shell-open;
+    private property <bool> manual-popover;
+    private property <bool> popover-toggled;
+    private property <string> popover-status: "Ready";
+    private property <[TweeqChoiceOption]> choices: [
+        { label: "Apple" }, { label: "Apricot" }, { label: "Banana" }, { label: "Blackberry" },
+        { label: "Blueberry" }, { label: "Cherry" }, { label: "Clementine" }, { label: "Coconut" },
+        { label: "Cranberry" }, { label: "Date" }, { label: "Dragon fruit" }, { label: "Fig" },
+        { label: "Grapefruit" }, { label: "Guava" }, { label: "Honeydew" }, { label: "Kiwi" },
+        { label: "Lemon" }, { label: "Lime" }, { label: "Mango" }, { label: "Melon" },
+        { label: "Nectarine" }, { label: "Orange" }, { label: "Papaya" }, { label: "Peach" },
+        { label: "Pear" }, { label: "Pineapple" }, { label: "Plum" }, { label: "Raspberry" },
+        { label: "Strawberry" }, { label: "Watermelon" },
+    ];
+    private property <[TweeqChoiceOption]> fruits: [{ label: "apple" }, { label: "banana" }, { label: "cherry" }];
     in property <bool> can-undo;
     in property <bool> can-redo;
-    in-out property <bool> light;
+    in-out property <bool> light: true;
     in-out property <bool> unbounded;
     in property <string> pointer-status;
     callback undo();
     callback redo();
+    callback size-link-changed(bool);
+    callback shuffle(bool);
+    callback shuffle-number();
+    callback commit-code(string, string, string) -> bool;
+    callback toggle-code-readonly();
+    callback cancel-form();
+    changed size-linked => { size-link-changed(size-linked); }
+    out property <[GalleryBounds]> selection-bounds: [
+        bounds(root.rows[0].number.key, number.input-position, number.input-width, 24px),
+        bounds(root.rows[1].number.key, unbounded-number.input-position, unbounded-number.input-width, 24px),
+        bounds(root.rows[2].number.key, precise.input-position, precise.input-width, 24px),
+        bounds(root.rows[3].number.key, angle.absolute-position, angle.width, angle.height),
+        bounds(root.color-a.key, color-a-input.absolute-position, color-a-input.width, color-a-input.height),
+        bounds(root.color-b.key, color-b-input.absolute-position, color-b-input.width, color-b-input.height),
+        bounds("7", toggle.absolute-position, toggle.width, toggle.height),
+        bounds("8", checkbox.absolute-position, checkbox.width, checkbox.height),
+        bounds("9", switch-input.absolute-position, switch-input.width, switch-input.height),
+        bounds("10", string-input.absolute-position, string-input.width, string-input.height),
+        bounds("11", radio.absolute-position, radio.width, radio.height),
+        bounds("12", drum.absolute-position, drum.width, drum.height),
+        bounds(root.color-compact.key, compact-color.absolute-position, compact-color.width, compact-color.height),
+        bounds(root.rows[4].number.key, compact-angle.absolute-position, compact-angle.width, compact-angle.height),
+        bounds("15", dropdown.absolute-position, popups.expanded ? dropdown.width : 0px, dropdown.height),
+        bounds("20", vector.axis-position(0), vector.axis-width, 24px),
+        bounds("21", vector.axis-position(1), vector.axis-width, 24px),
+        bounds("22", vector.axis-position(2), vector.axis-width, 24px),
+        bounds("17", translate.absolute-position, 24px, 24px),
+        bounds("18", position.handle-position, 24px, 24px),
+        bounds("25", position.axis-position(0), position.axis-width, 24px),
+        bounds("26", position.axis-position(1), position.axis-width, 24px),
+        bounds("27", size.axis-position(0), size.axis-width, 24px),
+        bounds("28", size.axis-position(1), size.axis-width, 24px),
+        bounds("29", timecode.absolute-position, timecode.width, 24px),
+        bounds("30", timecode-30.absolute-position, timecode-30.width, 24px),
+        bounds("31", bezier.absolute-position, 24px, 24px),
+    ];
+    pure function bounds(key: string, position: Point, width: length, height: length) -> GalleryBounds {
+        return { key: key, x: position.x / 1px, y: position.y / 1px, width: width / 1px, height: height / 1px };
+    }
+    public function reset-held-keys() { key-scope.reset-held-keys(); }
+    public function cancel-viewport-zoom() { workspace.cancel-zoom(); }
+    public function panels-outside-press(x: length, y: length) {
+        if !root.shell-open && key-scope.shortcuts-allowed && !tools.hit-pane(x, y) { workspace.outside-press(x, y); }
+    }
+    public function cancel-dialogs() { modal-demo.cancel-dialogs(); tools.cancel-overlays(); }
+    public function cancel-floating-capture() { tools.cancel-capture(); }
+    public function route-shell-pan(kind: int, x: length, y: length) -> bool { return studio.route-pan(kind, x, y); }
+    in property <bool> shell-touch-blocked;
+    pure public function shell-accepts-touch-at(x: length, y: length) -> bool { return studio.accepts-touch-at(x, y); }
+    out property <float> measured-ruler-width: workspace.measured-ruler-width;
+    out property <float> measured-timeline-width: workspace.measured-timeline-width;
+    init => { Palette.color-scheme = root.light ? ColorScheme.light : ColorScheme.dark; }
+    changed light => { Palette.color-scheme = root.light ? ColorScheme.light : ColorScheme.dark; }
+    function scroll-gallery(dy: length) {
+        scroll.content-y = clamp(scroll.content-y + dy, min(0px, scroll.visible-height - scroll.content-height), 0px);
+    }
 
-    ScrollView {
-        VerticalBox {
-            padding: 18px;
-            spacing: 12px;
+    key-scope := TweeqRoot {
+    width: 100%;
+    height: 100%;
+    modal-active: modal-demo.modal-active || tools.palette-open;
+    key-pressed(event) => {
+        if !self.shortcuts-allowed { return accept; }
+        if event.text == Key.F6 && !event.repeat { root.shell-open = true; return accept; }
+        if event.text == Key.F2 { modal-demo.shortcut(); return accept; }
+        if event.text == Key.Escape && workspace.dismiss-transient() { return accept; }
+        return tools.shortcut(event);
+    }
+    scroll := ScrollView {
+        content-width: self.visible-width;
+        content-height: content.preferred-height + workspace.preferred-height + modal-demo.preferred-height + tool-entries.preferred-height;
+        content := VerticalLayout {
+            x: (scroll.visible-width - self.width) / 2;
+            y: 0px;
+            width: min(361px, scroll.visible-width);
+            height: self.preferred-height;
+            padding: 12px;
+            spacing: 9px;
+
+            Text {
+                text: "Components";
+                color: root.light ? #1c2024 : #edeef0;
+                font-size: 20px;
+                font-weight: 600;
+            }
             Text {
                 text: "Tweeq / Slint";
-                color: root.light ? #202530 : #f2f4f8;
-                font-size: 26px;
-                font-weight: 700;
+                color: root.light ? #60646c : #b0b4ba;
             }
-            Text {
-                text: "Drag to adjust. Click to type. Ctrl-click or Shift-click to select multiple fields.";
-                color: root.light ? #343c4f : #b4bdcf;
-                wrap: word-wrap;
+            TweeqButton {
+                label: "App workspace · F6"; light: root.light;
+                activated => { root.shell-open = true; }
             }
-            HorizontalLayout {
-                spacing: 8px;
-                Button { text: "Undo"; enabled: root.can-undo; clicked => { root.undo(); } }
-                Button { text: "Redo"; enabled: root.can-redo; clicked => { root.redo(); } }
-                Button { text: root.light ? "Dark theme" : "Light theme"; clicked => { root.light = !root.light; } }
-            }
-            HorizontalLayout {
-                spacing: 8px;
-                CheckBox { text: "Unlimited relative drag"; checked <=> root.unbounded; }
-                Text {
-                    text: root.pointer-status;
-                    color: root.light ? #343c4f : #b4bdcf;
-                    vertical-alignment: center;
+            number := GalleryNumberRow { data: root.rows[0]; light: root.light; }
+            unbounded-number := GalleryNumberRow { data: root.rows[1]; light: root.light; }
+            precise := GalleryNumberRow { data: root.rows[2]; light: root.light; }
+            ParameterRow {
+                ParameterLabel { text: root.rows[3].label; light: root.light; }
+                angle := TweeqAngle {
+                    view: root.rows[3].number;
+                    rotation: root.rows[3].rotation;
+                    light: root.light;
+                    angle-offset: 0;
                 }
             }
-            for row in root.rows: VerticalLayout {
-                spacing: 4px;
-                Text { text: row.label; color: root.light ? #202530 : #f2f4f8; font-weight: 600; }
-                if !row.angle: TweeqNumber { view: row.number; light: root.light; }
-                if row.angle: TweeqAngle { view: row.number; rotation: row.rotation; light: root.light; }
-                Text { text: row.description; color: root.light ? #343c4f : #b4bdcf; wrap: word-wrap; }
+            ParameterRow {
+                ParameterLabel { text: root.rows[4].label; light: root.light; }
+                compact-angle := TweeqAngle {
+                    width: 96px;
+                    view: root.rows[4].number;
+                    rotation: root.rows[4].rotation;
+                    light: root.light;
+                    angle-offset: 0;
+                }
+                Rectangle {}
             }
-            Text { text: "Colors"; color: root.light ? #202530 : #f2f4f8; font-weight: 600; }
-            TweeqColor { view: root.color-a; light: root.light; }
-            TweeqColor { view: root.color-b; light: root.light; }
-            Text {
-                text: "Click a swatch for the picker. Drag selected swatches to adjust together. Hold H/F, S, V, R, G, B or A to choose a channel.";
-                color: root.light ? #343c4f : #b4bdcf;
-                wrap: word-wrap;
+            ParameterRow {
+                z: color-a-input.dragging ? 1 : 0;
+                ParameterLabel { text: "Color"; light: root.light; }
+                color-a-input := TweeqColor {
+                    view: root.color-a;
+                    rgb-hex: root.hex-a;
+                    alpha: false;
+                    light: root.light;
+                    viewport-width: root.width;
+                    viewport-height: root.height;
+                    scroll-parent(dy) => { root.scroll-gallery(dy); }
+                }
             }
-            Text {
-                text: root.event-log;
-                color: root.light ? #343c4f : #b4bdcf;
-                wrap: word-wrap;
+            ParameterRow {
+                z: color-b-input.dragging ? 1 : 0;
+                ParameterLabel { text: "Color + alpha"; light: root.light; }
+                color-b-input := TweeqColor {
+                    view: root.color-b;
+                    rgb-hex: root.hex-b;
+                    light: root.light;
+                    viewport-width: root.width;
+                    viewport-height: root.height;
+                    scroll-parent(dy) => { root.scroll-gallery(dy); }
+                    presets: [{ hex: "#296BFF", rgba: #296bff }, { hex: "#F25E52CC", rgba: #f25e52cc }];
+                }
+            }
+            ParameterRow {
+                z: compact-color.dragging ? 1 : 0;
+                ParameterLabel { text: "Color · compact"; light: root.light; }
+                compact-color := TweeqColor {
+                    width: 84px; view: root.color-compact; light: root.light;
+                    viewport-width: root.width;
+                    viewport-height: root.height;
+                    scroll-parent(dy) => { root.scroll-gallery(dy); }
+                }
+                Rectangle {}
+            }
+            ParameterRow {
+                ParameterLabel { text: "Below range"; light: root.light; }
+                TweeqNumber {
+                    view: { display: "-0.25", bounded: true };
+                    range-side: -1;
+                    light: root.light;
+                    enabled: false;
+                }
+            }
+            ParameterRow {
+                ParameterLabel { text: "Disabled"; light: root.light; }
+                TweeqNumber { view: { display: "0.5", fraction: 0.5, bounded: true }; enabled: false; light: root.light; }
+            }
+            ParameterRow {
+                ParameterLabel { text: "Invalid"; light: root.light; }
+                TweeqNumber { view: { display: "0.5", fraction: 0.5, bounded: true }; invalid: true; light: root.light; }
+            }
+            ParameterRow {
+                ParameterLabel { text: "Button"; light: root.light; }
+                TweeqButton {
+                    label: root.action-fired ? "Action sent" : "Action";
+                    icon: @image-url("play.svg");
+                    chevron: true;
+                    light: root.light;
+                    activated => { root.action-fired = true; action-feedback.stop(); action-feedback.start(); }
+                }
+                TweeqButton { label: "Disabled"; enabled: false; light: root.light; }
+            }
+            ParameterRow {
+                ParameterLabel { text: "Button Toggle"; light: root.light; }
+                toggle := TweeqButtonToggle { param-key: "7"; label: "Toggle"; value: root.parameters.toggle; selected: root.parameters.toggle-selected; light: root.light; }
+            }
+            ParameterRow {
+                ParameterLabel { text: "Checkbox"; light: root.light; }
+                checkbox := TweeqCheckbox { param-key: "8"; label: "Checkbox"; value: root.parameters.checkbox; selected: root.parameters.checkbox-selected; light: root.light; }
+                TweeqCheckbox { label: "Disabled"; enabled: false; light: root.light; }
+            }
+            ParameterRow {
+                ParameterLabel { text: "Switch"; light: root.light; }
+                switch-input := TweeqSwitch { param-key: "9"; label: "Switch"; value: root.parameters.switch-value; selected: root.parameters.switch-selected; light: root.light; }
+            }
+            ParameterRow {
+                ParameterLabel { text: "String"; light: root.light; }
+                string-input := TweeqString { param-key: "10"; value: root.parameters.string-value; default-value: "Baby salmon"; has-default: true; selected: root.parameters.string-selected; light: root.light; }
+            }
+            HorizontalLayout {
+                spacing: 9px;
+                ParameterLabel { text: "Radio"; light: root.light; }
+                radio := TweeqRadio {
+                    width: max(24px, parent.width - 113px);
+                    param-key: "11";
+                    options: root.fruits;
+                    value: root.parameters.radio;
+                    selected: root.parameters.radio-selected;
+                    light: root.light;
+                }
+            }
+            ParameterRow {
+                ParameterLabel { text: "Drum"; light: root.light; }
+                drum := TweeqDrum {
+                    param-key: "12";
+                    options: root.fruits;
+                    value: root.parameters.drum;
+                    position: root.parameters.drum-position;
+                    selected: root.parameters.drum-selected;
+                    light: root.light;
+                }
+            }
+            HorizontalLayout {
+                spacing: 6px;
+                Button { text: "Undo"; enabled: root.can-undo; clicked => { root.undo(); } }
+                Button { text: "Redo"; enabled: root.can-redo; clicked => { root.redo(); } }
+                Button { text: root.light ? "Dark" : "Light"; clicked => { root.light = !root.light; } }
+            }
+            CheckBox { text: "Pointer lock"; checked <=> root.unbounded; }
+            if root.pointer-status != "": Text {
+                text: root.pointer-status;
+                color: root.light ? #60646c : #b0b4ba;
+            }
+            overlay-grid := TweeqParameterGrid {
+                TweeqParameterHeading {
+                    label: "Overlays";
+                    light: root.light;
+                }
+                popups := TweeqParameterGroup {
+                    label: "Options";
+                    heading-detail: "Search and preview";
+                    label-width: overlay-grid.label-width;
+                    light: root.light;
+                    TweeqParameterRow {
+                        TweeqParameterLabel { width: popups.label-width; text: "Dropdown"; light: root.light; }
+                        dropdown := TweeqDropdown {
+                            param-key: "15";
+                            enabled: popups.expanded;
+                            options: root.choices;
+                            value: root.parameters.dropdown;
+                            selected: root.parameters.dropdown-selected;
+                            light: root.light;
+                            viewport-width: root.width;
+                            viewport-height: root.height;
+                        }
+                    }
+                }
+                TweeqParameterRow {
+                    TweeqParameterLabel { width: overlay-grid.label-width; text: "Popover"; light: root.light; }
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        popover-trigger := TweeqButton {
+                            label: "Open";
+                            light: root.light;
+                            activated => { popover-trigger.focus(); popover.show(); }
+                        }
+                        popover := TweeqPopover {
+                            viewport-width: root.width;
+                            viewport-height: root.height;
+                            content-height: 66px;
+                            light: root.light;
+                            light-dismiss: !root.manual-popover;
+                            scroll-parent(dy) => { root.scroll-gallery(dy); }
+                            closed(reason) => {
+                                root.popover-status = reason == TweeqPopoverClose.outside ? "Outside"
+                                    : reason == TweeqPopoverClose.escape ? "Escape" : "Closed";
+                            }
+                            VerticalLayout {
+                                padding: 6px;
+                                spacing: 6px;
+                                Text {
+                                    text: root.popover-toggled ? "Internal click kept it open" : "Anchored popover";
+                                    color: root.light ? #1c2024 : #edeef0;
+                                }
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    TweeqButton { label: "Inside"; light: root.light; activated => { root.popover-toggled = !root.popover-toggled; } }
+                                    TweeqButton { label: "Close"; light: root.light; activated => { popover.close(); } }
+                                }
+                            }
+                        }
+                    }
+                    Text { text: root.popover-status; width: 52px; vertical-alignment: center; }
+                }
+                CheckBox { text: "Manual popover"; checked <=> root.manual-popover; }
+                TweeqParameterRow {
+                    TweeqParameterLabel { width: overlay-grid.label-width; text: "Tooltip"; light: root.light; }
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        tip-a := TweeqButton { label: "Preview"; light: root.light; }
+                        TweeqTooltip {
+                            title: "Preview option";
+                            text: "Hover or focus using Tab";
+                            hovered: tip-a.hovered;
+                            focused: tip-a.focused;
+                            light: root.light;
+                        }
+                    }
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        tip-b := TweeqButton { label: "Confirm"; light: root.light; }
+                        TweeqTooltip {
+                            title: "Confirm edit";
+                            text: "One undo step";
+                            hovered: tip-b.hovered;
+                            focused: tip-b.focused;
+                            light: root.light;
+                        }
+                    }
+                }
+            }
+            geometry-grid := TweeqParameterGrid {
+                z: translate.dragging || position.dragging ? 1 : 0;
+                TweeqParameterHeading { label: "Geometry"; light: root.light; }
+                TweeqParameterRow {
+                    TweeqParameterLabel { text: "Vec"; width: geometry-grid.label-width; light: root.light; }
+                    vector := TweeqVec { axes: root.vector-axes; light: root.light; }
+                }
+                TweeqParameterRow {
+                    z: translate.dragging ? 1 : 0;
+                    TweeqParameterLabel { text: "Translate"; width: geometry-grid.label-width; light: root.light; }
+                    translate := TweeqTranslate { view: root.translate-view; bounds: root.translate-bounds; light: root.light; }
+                    Text {
+                        text: "X " + root.translate-view.x.to-fixed(2) + "   Y " + root.translate-view.y.to-fixed(2);
+                        color: root.light ? #60646c : #b0b4ba;
+                        vertical-alignment: center;
+                        font-family: "GeistMono";
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+                TweeqParameterRow {
+                    z: position.dragging ? 1 : 0;
+                    TweeqParameterLabel { text: "Position"; width: geometry-grid.label-width; light: root.light; }
+                    position := TweeqPosition {
+                        axes: root.position-axes; view: root.position-view; bounds: root.position-bounds; light: root.light;
+                    }
+                }
+                TweeqParameterRow {
+                    TweeqParameterLabel { text: "Size"; width: geometry-grid.label-width; light: root.light; }
+                    size := TweeqSize { axes: root.size-axes; linked <=> root.size-linked; light: root.light; }
+                }
+            }
+            timeline := TweeqParameterGrid {
+                z: timecode.dragging || timecode-30.dragging ? 1 : 0;
+                TweeqParameterHeading { label: "Time and easing"; light: root.light; }
+                TweeqParameterRow {
+                    z: timecode.dragging ? 1 : 0;
+                    TweeqParameterLabel { text: "Timecode · 24 fps"; width: timeline.label-width; light: root.light; }
+                    timecode := TweeqTimecode {
+                        view: root.timecode-view; smpte <=> root.smpte; light: root.light;
+                        viewport-width: root.width; viewport-height: root.height;
+                        scroll-parent(dy) => { root.scroll-gallery(dy); }
+                    }
+                }
+                TweeqParameterRow {
+                    z: timecode-30.dragging ? 1 : 0;
+                    TweeqParameterLabel { text: "Timecode · 30 fps"; width: timeline.label-width; light: root.light; }
+                    timecode-30 := TweeqTimecode {
+                        view: root.timecode-30-view; smpte <=> root.smpte; light: root.light;
+                        viewport-width: root.width; viewport-height: root.height;
+                        scroll-parent(dy) => { root.scroll-gallery(dy); }
+                    }
+                }
+                TweeqParameterRow {
+                    TweeqParameterLabel { text: "Cubic Bézier"; width: timeline.label-width; light: root.light; }
+                    bezier := TweeqCubicBezier {
+                        view: root.bezier-view; light: root.light;
+                        viewport-width: root.width; viewport-height: root.height;
+                        scroll-parent(dy) => { root.scroll-gallery(dy); }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+            }
+            TweeqParameterGrid {
+                TweeqParameterHeading { label: "Generated values"; light: root.light; }
+                TweeqParameterRow {
+                    TweeqParameterLabel { text: "Shuffle"; light: root.light; }
+                    TweeqShuffle { light: root.light; generate => { root.shuffle(false); } }
+                    Text {
+                        width: 43px; text: root.shuffle-value;
+                        color: root.shuffle-value == "blue" ? #285afd : #e34c52;
+                        vertical-alignment: center;
+                    }
+                    TweeqShuffle { light: root.light; label: "Shuffle (same value)"; icon: @image-url("play.svg"); generate => { root.shuffle(true); } }
+                    TweeqShuffle { light: root.light; label: "Shuffle (disabled)"; enabled: false; generate => { root.shuffle(false); } }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+                TweeqParameterRow {
+                    TweeqParameterLabel { text: "Parent object"; light: root.light; }
+                    Text {
+                        text: root.committed-name + " · revision " + root.object-revision;
+                        color: root.light ? #60646c : #b0b4ba;
+                        vertical-alignment: center;
+                    }
+                }
+                TweeqParameterRow {
+                    TweeqButton {
+                        preferred-width: 106px; horizontal-stretch: 1;
+                        label: root.code-readonly ? "Edit code" : "Read only"; light: root.light;
+                        activated => { root.toggle-code-readonly(); }
+                    }
+                    TweeqButton {
+                        preferred-width: 106px; horizontal-stretch: 1;
+                        label: "Cancel form"; light: root.light; activated => { form.cancel(); }
+                    }
+                    Rectangle {
+                        preferred-width: 106px; min-width: 24px; horizontal-stretch: 1;
+                        open-code := TweeqButton {
+                            label: "Code popup"; light: root.light;
+                            activated => { self.focus(); code-popup.show(); }
+                        }
+                        code-popup := TweeqPopover {
+                            viewport-width: root.width; viewport-height: root.height; light: root.light;
+                            content-width: 264px; content-height: 252px;
+                            TweeqCode {
+                                x: 6px; y: 6px; width: max(0px, code-popup.card-width - 12px);
+                                height: max(0px, code-popup.card-height - 12px);
+                                value: root.code-value; language: "javascript"; light: root.light;
+                                read-only: root.code-readonly;
+                                commit-edit(language, text) => { return root.commit-code("108", language, text); }
+                            }
+                        }
+                    }
+                }
+            }
+            form := TweeqComplex {
+                title: "Layer properties"; fields: root.complex-fields; light: root.light;
+                viewport-width: root.width; viewport-height: root.height; smpte <=> root.smpte;
+                scroll-parent(dy) => { root.scroll-gallery(dy); }
+                commit-code(key, language, draft) => { return root.commit-code(key, language, draft); }
+                cancel-object => { root.cancel-form(); }
+            }
+            TweeqParameterRow {
+                TweeqParameterLabel { text: "Numeric Shuffle"; light: root.light; }
+                TweeqShuffle {
+                    label: "Generate a number"; light: root.light;
+                    generate => { root.shuffle-number(); }
+                }
+                Text {
+                    text: root.numeric-shuffle-value;
+                    color: root.light ? #1c2024 : #edeef0;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
             }
         }
+        workspace := WorkspaceExamples {
+            x: (scroll.visible-width - self.width) / 2;
+            y: content.preferred-height;
+            width: min(480px, max(0px, scroll.visible-width - 24px));
+            height: self.preferred-height;
+            light: root.light;
+        }
+        modal-demo := ModalExamples {
+            x: (scroll.visible-width - self.width) / 2;
+            y: content.preferred-height + workspace.preferred-height;
+            width: min(480px, max(0px, scroll.visible-width - 24px));
+            height: self.preferred-height;
+            viewport-width: root.width; viewport-height: root.height;
+            light: root.light;
+        }
+        tool-entries := AppToolEntries {
+            x: (scroll.visible-width - self.width) / 2;
+            y: content.preferred-height + workspace.preferred-height + modal-demo.preferred-height;
+            width: min(480px, max(0px, scroll.visible-width - 24px));
+            height: self.preferred-height;
+            light: root.light;
+            status: tools.status;
+            toggle-pane => { tools.toggle-pane(); }
+            open-palette => { tools.open-palette(); }
+            replace-pane => { tools.replace-pane(); }
+        }
+    }
+    tools := GalleryTools {
+        width: root.width; height: root.height;
+        light: root.light; modal-active: modal-demo.modal-active;
+    }
+    }
+    studio := AppShellView {
+        touch-blocked: root.shell-touch-blocked;
+        z: 90; width: root.width; height: root.height;
+        visible: root.shell-open; show-back: true;
+        title: "Tweeq App workspace"; icon: @image-url("play.svg");
+        back => { root.shell-open = false; key-scope.focus(); }
+    }
+    action-feedback := Timer {
+        interval: 750ms;
+        running: false;
+        triggered => { root.action-fired = false; self.stop(); }
     }
 }

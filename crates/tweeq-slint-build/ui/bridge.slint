@@ -54,6 +54,113 @@ export struct TweeqColorView {
     selected: bool,
 }
 
+export struct TweeqChoiceOption {
+    label: string,
+    icon: image,
+}
+
+export enum TweeqValueAction { begin, toggle, boolean, text, choice, begin-drum, move-drum, type-ahead, finish, cancel }
+
+export struct TweeqValueInput {
+    key: string,
+    action: TweeqValueAction,
+    checked: bool,
+    text: string,
+    index: int,
+    dx: float,
+    capture: bool,
+    options: [TweeqChoiceOption],
+}
+
 export global TweeqBridge {
+    callback suppress-code-shortcut(string) -> bool;
     callback input(TweeqInput) -> bool;
+    callback step-number(string, int, bool, bool) -> bool;
+    callback preview-number(string, string) -> bool;
+    callback preview-hex(string, string, bool) -> bool;
+    callback value-input(TweeqValueInput) -> bool;
+    callback picker-viewport-ready() -> bool;
+    callback filter-options([TweeqChoiceOption], string) -> [int];
+    callback translate-input(TweeqInput, bool, bool) -> bool;
+    callback timecode-input(TweeqInput, int) -> bool;
+    callback step-timecode(string, int, int) -> bool;
+    callback preview-timecode(string, string) -> bool;
+    callback bezier-input(TweeqInput, int) -> bool;
+    preview-number(key, text) => { return true; }
+    picker-viewport-ready() => { return true; }
+}
+
+export global TweeqHeldKeys {
+    in-out property <bool> q;
+    in-out property <bool> a;
+    in-out property <bool> r;
+    in-out property <bool> h;
+    in-out property <bool> f;
+    in-out property <bool> s;
+    in-out property <bool> v;
+    in-out property <bool> g;
+    in-out property <bool> b;
+    in-out property <bool> shift;
+    in-out property <bool> alt;
+    in-out property <bool> x;
+    in-out property <bool> y;
+    in-out property <bool> t;
+    in-out property <bool> m;
+    in-out property <bool> selecting;
+    in-out property <bool> absolute-last;
+    public function track(key: string, down: bool) {
+        if key == Key.Shift || key == Key.ShiftR { shift = down; }
+        if key == Key.Alt { alt = down; }
+        if key == "x" || key == "X" { x = down; }
+        if key == "y" || key == "Y" { y = down; }
+        if key == "t" || key == "T" { t = down; }
+        if key == "m" || key == "M" { m = down; }
+        if key == "q" || key == "Q" { q = down; }
+        if key == "a" || key == "A" {
+            if down && !a { absolute-last = true; }
+            a = down;
+        }
+        if key == "r" || key == "R" {
+            if down && !r { absolute-last = false; }
+            r = down;
+        }
+        if key == "h" || key == "H" { h = down; }
+        if key == "f" || key == "F" { f = down; }
+        if key == "s" || key == "S" { s = down; }
+        if key == "v" || key == "V" { v = down; }
+        if key == "g" || key == "G" { g = down; }
+        if key == "b" || key == "B" { b = down; }
+    }
+}
+
+// Observes keys inside this window without consuming text or keyboard shortcuts.
+export component TweeqKeyScope inherits FocusScope {
+    in property <bool> initial-focus: true;
+    focus-on-click: false;
+    focus-on-tab-navigation: false;
+    init => { if initial-focus { self.focus(); } }
+    capture-key-pressed(event) => {
+        TweeqHeldKeys.selecting = event.modifiers.control || event.modifiers.meta || event.modifiers.shift;
+        if !event.modifiers.control && !event.modifiers.meta && !event.repeat {
+            TweeqHeldKeys.track(event.text, true);
+        }
+        return reject;
+    }
+    capture-key-released(event) => {
+        TweeqHeldKeys.selecting = event.modifiers.control || event.modifiers.meta || event.modifiers.shift;
+        TweeqHeldKeys.track(event.text, false);
+        return reject;
+    }
+    focus-lost(reason) => { if reason == FocusReason.window-activation { reset-held-keys(); } }
+    public function reset-held-keys() {
+        TweeqHeldKeys.q = false; TweeqHeldKeys.a = false; TweeqHeldKeys.r = false;
+        TweeqHeldKeys.h = false; TweeqHeldKeys.f = false; TweeqHeldKeys.s = false;
+        TweeqHeldKeys.v = false; TweeqHeldKeys.g = false; TweeqHeldKeys.b = false;
+        TweeqHeldKeys.shift = false; TweeqHeldKeys.alt = false;
+        TweeqHeldKeys.x = false; TweeqHeldKeys.y = false;
+        TweeqHeldKeys.t = false; TweeqHeldKeys.m = false;
+        TweeqHeldKeys.selecting = false;
+        TweeqHeldKeys.absolute-last = false;
+    }
+    @children
 }

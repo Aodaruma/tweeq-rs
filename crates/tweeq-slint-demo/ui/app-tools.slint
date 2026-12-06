@@ -1,0 +1,121 @@
+import {
+    TweeqButton, TweeqCommand, TweeqCommandPalette, TweeqFloatingAnchor, TweeqFloatingPosition, TweeqPaneFloating, TweeqTimeline
+} from "@tweeq";
+
+export global GalleryAppTools {
+    pure callback find([TweeqCommand], [string], string) -> [int];
+    callback remember(string, [string]) -> [string];
+}
+
+export component AppToolEntries inherits VerticalLayout {
+    in property <bool> light;
+    in property <string> status;
+    callback toggle-pane();
+    callback open-palette();
+    callback replace-pane();
+    private property <color> ink: light ? #1c2024 : #edeef0;
+    spacing: 7px; padding-bottom: 14px;
+    Text { text: "App tools"; font-size: 20px; font-weight: 600; color: root.ink; }
+    Text { text: root.status; color: root.ink; overflow: elide; }
+    HorizontalLayout {
+        spacing: 4px;
+        TweeqButton {
+            label: "Floating pane"; light: root.light;
+            activated => { self.focus(); root.toggle-pane(); }
+        }
+        TweeqButton {
+            label: "Command palette"; light: root.light;
+            activated => { self.focus(); root.open-palette(); }
+        }
+        TweeqButton {
+            label: "Replace pane size"; light: root.light;
+            activated => { self.focus(); root.replace-pane(); }
+        }
+    }
+}
+
+export component GalleryTools inherits Rectangle {
+    in property <bool> light;
+    in property <bool> modal-active;
+    out property <bool> palette-open: palette.is-open;
+    out property <string> status: "Commands " + command-count + " · " + last-command + " · Saved " +
+        round(saved.width / 1px) + "×" + round(saved.height / 1px) + " · Resize " + finishes + "/" + cancels +
+        " · Timeline " + clips;
+    private property <bool> pane-open;
+    private property <TweeqFloatingPosition> saved: { anchor: TweeqFloatingAnchor.right-top, width: 400px, height: 400px };
+    private property <int> finishes;
+    private property <int> cancels;
+    private property <int> clips;
+    private property <int> command-count;
+    private property <string> last-command: "None";
+    private property <[string]> history: ["snap", "solo", "split"];
+
+    pure function palette-key(event: KeyEvent) -> bool {
+        return (event.modifiers.control || event.modifiers.meta)
+            && !event.modifiers.alt && (event.text == "p" || event.text == "P");
+    }
+    public function shortcut(event: KeyEvent) -> EventResult {
+        if !palette-key(event) { return reject; }
+        if !event.repeat && !root.modal-active {
+            if palette.is-open { palette.close(); } else { palette.show(); }
+        }
+        return accept;
+    }
+    public function open-palette() { palette.show(); }
+    public function toggle-pane() { pane-open = !pane-open; }
+    public function cancel-overlays() { palette.close(); pane.cancel-resize(); }
+    public function cancel-capture() { pane.cancel-resize(); }
+    public function hit-pane(x: length, y: length) -> bool {
+        return pane-open && x >= pane.bounds.x && x < pane.bounds.x + pane.bounds.width
+            && y >= pane.bounds.y && y < pane.bounds.y + pane.bounds.height;
+    }
+    public function replace-pane() {
+        saved = { anchor: TweeqFloatingAnchor.left-bottom, width: 320px, height: 280px };
+    }
+
+    pane := TweeqPaneFloating {
+        width: root.width; height: root.height;
+        visible: root.pane-open; light: root.light;
+        enabled: !root.modal-active && !palette.is-open;
+        title: "Floating timeline"; titlebar-inset: 24px;
+        position: root.saved;
+        resize-finished(next) => { root.saved = next; root.finishes += 1; }
+        resize-cancelled(_) => { root.cancels += 1; }
+        TweeqTimeline {
+            x: 13px; y: 8px; width: max(0px, pane.body-width - 26px); height: 85px;
+            enabled: pane.body-visible && pane.enabled;
+            light: root.light;
+            scrollbar-left: 16; scrollbar-width: 64;
+            Rectangle { background: root.light ? #eff0f3 : #272936; }
+            TweeqButton {
+                x: 18px; y: 20px; width: 144px; height: 24px;
+                label: "Clip hits: " + root.clips; light: root.light; active: false;
+                enabled: pane.body-visible && pane.enabled;
+                activated => { self.focus(); root.clips += 1; }
+            }
+        }
+    }
+    palette := TweeqCommandPalette {
+        viewport-width: root.width; viewport-height: root.height;
+        enabled: !root.modal-active;
+        light: root.light;
+        history: root.history;
+        commands: [
+            {id: "snap", label: "Snap to grid", shortcut: "G"},
+            {id: "solo", label: "Solo track", shortcut: "S"},
+            {id: "split", label: "Split view", shortcut: "Ctrl+2", icon: @image-url("play.svg")},
+            {id: "center", label: "View center"}, {id: "guides", label: "View guides"},
+            {id: "labels", label: "View labels"}, {id: "lanes", label: "View lanes"},
+            {id: "markers", label: "View markers"}, {id: "notes", label: "View notes"},
+            {id: "overview", label: "View overview"}, {id: "range", label: "View range"},
+            {id: "ruler", label: "View ruler"}, {id: "time", label: "View time"},
+        ];
+        find(commands, history, text) => { return GalleryAppTools.find(commands, history, text); }
+        shortcut(event) => { return root.shortcut(event); }
+        invoked(id) => {
+            root.history = GalleryAppTools.remember(id, root.history);
+            root.command-count += 1;
+            root.last-command = id + (self.is-open ? " (open)" : " (closed)");
+        }
+    }
+}

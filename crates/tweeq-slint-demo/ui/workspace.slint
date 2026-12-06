@@ -1,0 +1,185 @@
+import { TweeqButton, TweeqRuler, TweeqRulerMark, TweeqTimeline, TweeqTabItem } from "@tweeq";
+import { PanelExamples } from "panels.slint";
+
+export struct GalleryTimelineDisplay {
+    left-x: float,
+    clip-x: float,
+    clip-width: float,
+    frame-five-x: float,
+    right-x: float,
+    frame-width: float,
+    scroll-left: float,
+    scroll-width: float,
+    status: string,
+}
+
+export global GalleryWorkspace {
+    in property <[TweeqRulerMark]> ruler-marks;
+    in property <[TweeqRulerMark]> custom-marks;
+    in property <[float]> ruler-grid;
+    in property <bool> ruler-valid;
+    in property <float> ruler-x;
+    in property <string> ruler-value: "20";
+    in property <GalleryTimelineDisplay> timeline;
+    callback ruler-resized(float);
+    callback ruler-value-at(float) -> string;
+    callback ruler-begin();
+    callback ruler-drag(string);
+    callback ruler-end(bool);
+    callback timeline-resized(float);
+    callback timeline-pan(float);
+    callback timeline-zoom(float, float) -> bool;
+    callback timeline-center();
+    callback timeline-show-range();
+    callback timeline-reset();
+    callback tab-neighbor([TweeqTabItem], string, bool) -> string;
+}
+
+export component WorkspaceExamples inherits VerticalLayout {
+    in property <bool> light: true;
+    out property <float> measured-timeline-width: timeline.width / 1px;
+    out property <float> measured-ruler-width: ruler.width / 1px;
+    private property <bool> timeline-open: true;
+    private property <int> zoom-changes;
+    private property <int> zoom-finishes;
+    private property <string> last-hit: "–";
+    public function cancel-zoom() { timeline.cancel-pending-zoom(); }
+    public function outside-press(x: length, y: length) { panels.outside-press(x, y); }
+    public function dismiss-transient() -> bool { return panels.dismiss-transient(); }
+    spacing: 7px;
+    padding-bottom: 14px;
+
+    Text {
+        text: "Workspace";
+        color: root.light ? #1c2024 : #edeef0;
+        font-size: 20px;
+        font-weight: 600;
+    }
+    Text {
+        text: "Ruler · 10–30 · Value " + GalleryWorkspace.ruler-value;
+        color: root.light ? #1c2024 : #edeef0;
+    }
+    ruler := TweeqRuler {
+        min-width: 200px; max-width: 200px;
+        height: 24px;
+        light: root.light;
+        valid: GalleryWorkspace.ruler-valid;
+        marks: GalleryWorkspace.ruler-marks;
+        background: root.light ? #f9f9fc : #222225;
+        resized(width) => { GalleryWorkspace.ruler-resized(width); }
+        value-at-x(x) => { return GalleryWorkspace.ruler-value-at(x); }
+        drag-started => { GalleryWorkspace.ruler-begin(); }
+        drag(value) => { GalleryWorkspace.ruler-drag(value); }
+        drag-ended(cancelled) => { GalleryWorkspace.ruler-end(cancelled); }
+        Rectangle {
+            x: GalleryWorkspace.ruler-x * 1px - 3px;
+            y: 13px; width: 7px; height: 7px;
+            border-radius: 4px; background: #ef8243;
+        }
+    }
+    TweeqRuler {
+        min-width: 200px; max-width: 200px;
+        height: 24px;
+        light: root.light;
+        valid: GalleryWorkspace.ruler-valid;
+        marks: GalleryWorkspace.custom-marks;
+        grid-x: GalleryWorkspace.ruler-grid;
+        background: root.light ? #f9f9fc : #222225;
+        value-at-x(x) => { return GalleryWorkspace.ruler-value-at(x); }
+        drag-started => { GalleryWorkspace.ruler-begin(); }
+        drag(value) => { GalleryWorkspace.ruler-drag(value); }
+        drag-ended(cancelled) => { GalleryWorkspace.ruler-end(cancelled); }
+        Rectangle {
+            x: GalleryWorkspace.ruler-x * 1px - 3px;
+            y: 13px; width: 7px; height: 7px;
+            border-radius: 4px; background: #ef8243;
+        }
+    }
+    Text {
+        text: "Timeline · " + GalleryWorkspace.timeline.status;
+        color: root.light ? #1c2024 : #edeef0;
+    }
+    HorizontalLayout {
+        Text {
+            width: 64px;
+            text: "Zoom: " + root.zoom-changes;
+            color: root.light ? #60646c : #b0b4ba;
+        }
+        Text {
+            width: 88px;
+            text: "Finished: " + root.zoom-finishes;
+            color: root.light ? #60646c : #b0b4ba;
+        }
+        Text {
+            text: "Hit: " + root.last-hit;
+            color: root.light ? #60646c : #b0b4ba;
+        }
+    }
+    timeline := TweeqTimeline {
+        height: 96px;
+        light: root.light;
+        visible: root.timeline-open;
+        enabled: root.timeline-open;
+        background: root.light ? #f4f4f8 : #222225;
+        scrollbar-left: GalleryWorkspace.timeline.scroll-left;
+        scrollbar-width: GalleryWorkspace.timeline.scroll-width;
+        resized(width) => { GalleryWorkspace.timeline-resized(width); }
+        pan(delta) => { GalleryWorkspace.timeline-pan(delta); }
+        zoom(x, dy) => {
+            let changed = GalleryWorkspace.timeline-zoom(x, dy);
+            if changed { root.zoom-changes += 1; }
+            return changed;
+        }
+        zoom-finished => { root.zoom-finishes += 1; }
+        TweeqButton {
+            x: GalleryWorkspace.timeline.left-x * 1px;
+            y: 19px; height: 24px;
+            width: GalleryWorkspace.timeline.frame-width * 1px;
+            label: "Left"; light: root.light;
+            activated => { root.last-hit = "left"; }
+        }
+        Text {
+            x: GalleryWorkspace.timeline.frame-five-x * 1px;
+            y: 3px;
+            text: "Frame 5";
+            color: root.light ? #1c2024 : #edeef0;
+        }
+        TweeqButton {
+            x: GalleryWorkspace.timeline.clip-x * 1px;
+            y: 19px; height: 24px;
+            width: GalleryWorkspace.timeline.clip-width * 1px;
+            label: "Clip [4, 6)"; light: root.light;
+            activated => { root.last-hit = "clip 4"; }
+        }
+        TweeqButton {
+            x: GalleryWorkspace.timeline.right-x * 1px;
+            y: 19px; height: 24px;
+            width: GalleryWorkspace.timeline.frame-width * 1px;
+            label: "Right"; light: root.light;
+            activated => { root.last-hit = "right"; }
+        }
+    }
+    HorizontalLayout {
+        spacing: 4px;
+        TweeqButton { label: "Center 5"; light: root.light; activated => { GalleryWorkspace.timeline-center(); } }
+        TweeqButton { label: "Show 2–14"; light: root.light; activated => { GalleryWorkspace.timeline-show-range(); } }
+        TweeqButton {
+            label: "Reset"; light: root.light;
+            activated => {
+                root.cancel-zoom();
+                GalleryWorkspace.timeline-reset();
+            }
+        }
+        TweeqButton {
+            label: root.timeline-open ? "Close" : "Open"; light: root.light;
+            activated => {
+                root.cancel-zoom();
+                root.timeline-open = !root.timeline-open;
+            }
+        }
+    }
+    panels := PanelExamples {
+        light: root.light;
+        tab-neighbor(items, id, forward) => { return GalleryWorkspace.tab-neighbor(items, id, forward); }
+    }
+}

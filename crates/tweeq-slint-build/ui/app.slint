@@ -1,0 +1,69 @@
+import { TweeqRoot } from "root.slint";
+import { TweeqPaneRect } from "pane-split.slint";
+import { TweeqStyle } from "style.slint";
+
+export component TweeqViewport inherits Rectangle {
+    in property <bool> light: true;
+    in property <TweeqPaneRect> bounds;
+    x: bounds.x; y: bounds.y;
+    width: bounds.width; height: bounds.height;
+    background: light ? #fff : #171719;
+    clip: true;
+    @children
+}
+
+export component TweeqTitleBar inherits Rectangle {
+    in property <string> title;
+    in property <image> icon;
+    in property <bool> light: true;
+    in property <length> controls-width;
+    private property <length> slot-width: clamp(controls-width, 0px, root.width * 0.65);
+    private property <length> icon-width: icon.width > 0 ? 24px : 0px;
+    height: 38px;
+    background: TweeqStyle.palette(light).surface;
+    clip: true;
+    Rectangle {
+        y: max(0px, parent.height - 1px); height: 1px;
+        background: TweeqStyle.palette(root.light).border;
+    }
+    if root.icon.width > 0: Image {
+        x: 9px; y: max(0px, (root.height - 18px) / 2);
+        width: 18px; height: min(18px, root.height);
+        source: root.icon;
+        accessible-role: none;
+    }
+    Text {
+        x: 9px + root.icon-width;
+        width: max(0px, parent.width - self.x - root.slot-width - 9px);
+        height: parent.height;
+        text: root.title; font-size: 15px; font-weight: 600; overflow: elide;
+        vertical-alignment: center; color: TweeqStyle.palette(root.light).text;
+    }
+    Rectangle {
+        x: max(0px, parent.width - root.slot-width - 8px);
+        width: root.slot-width; height: parent.height;
+        clip: true;
+        @children
+    }
+}
+
+// Window chrome stays with the host. The slot is shared by the viewport and
+// window-local overlays so popups can be positioned without clipping to main.
+export component TweeqApp inherits TweeqRoot {
+    in property <bool> light: true;
+    in property <string> title;
+    in property <image> icon;
+    in property <length> titlebar-height: 38px;
+    in property <bool> draw-titlebar: true;
+    out property <TweeqPaneRect> viewport: {
+        x: 0px, y: inset, width: root.width, height: max(0px, root.height - inset)
+    };
+    private property <length> inset: clamp(titlebar-height, 0px, self.height);
+    Rectangle { z: -1; background: root.light ? #fff : #171719; }
+    if draw-titlebar: TweeqTitleBar {
+        x: 0px; y: 0px;
+        width: root.width; height: root.inset;
+        title: root.title; icon: root.icon; light: root.light;
+    }
+    @children
+}

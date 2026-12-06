@@ -1,0 +1,333 @@
+import { TweeqAction, TweeqBridge, TweeqHeldKeys, TweeqNumberView } from "bridge.slint";
+import { TweeqNumber } from "number.slint";
+import { ScrubArea } from "scrub.slint";
+import { TweeqStyle, TweeqPalette } from "style.slint";
+
+export struct TweeqVecAxis {
+    view: TweeqNumberView,
+    icon: image,
+    mark: string,
+    step-fraction: float,
+    fully-clamped: bool,
+    range-side: int,
+    sensitivity: float,
+    horizontal: float,
+    has-default: bool,
+}
+
+export struct TweeqTranslateView {
+    key: string,
+    x: float,
+    y: float,
+    selected: bool,
+    active: bool,
+}
+
+export struct TweeqTranslateBounds {
+    min-x: float,
+    max-x: float,
+    min-y: float,
+    max-y: float,
+    has-min-x: bool,
+    has-max-x: bool,
+    has-min-y: bool,
+    has-max-y: bool,
+}
+
+export component TweeqVec inherits Rectangle {
+    in property <[TweeqVecAxis]> axes;
+    in property <bool> light: true;
+    in property <bool> enabled: true;
+    in property <length> seam-inset;
+    in property <[string]> axis-marks;
+    private property <bool> valid: axes.length >= 2 && axes.length <= 4;
+    out property <length> axis-width: valid ? max(0px, (self.width - (axes.length - 1) * 2px) / axes.length) : 0px;
+    pure public function axis-position(index: int) -> Point {
+        return { x: self.absolute-position.x + index * (axis-width + 2px), y: self.absolute-position.y };
+    }
+    min-height: 24px;
+    max-height: 24px;
+    min-width: 48px;
+    preferred-width: 224px;
+    horizontal-stretch: 1;
+    if root.valid: HorizontalLayout {
+        spacing: 2px;
+        for axis[index] in root.axes: TweeqNumber {
+            width: root.axis-width;
+            view: axis.view;
+            leading-icon: axis.icon;
+            leading-mark: axis.mark != "" ? axis.mark : index < root.axis-marks.length ? root.axis-marks[index] : "";
+            leading-inset: index == 1 ? root.seam-inset : 0px;
+            trailing-inset: index == 0 ? root.seam-inset : 0px;
+            round-start: index == 0;
+            round-end: index == root.axes.length - 1;
+            step-fraction: axis.step-fraction;
+            fully-clamped: axis.fully-clamped;
+            range-side: axis.range-side;
+            drag-sensitivity: axis.sensitivity > 0 ? axis.sensitivity : 1;
+            drag-horizontal: axis.horizontal;
+            has-default: axis.has-default;
+            enabled: root.enabled;
+            light: root.light;
+        }
+    }
+    if !valid: Text {
+        text: "Vec needs 2–4 components";
+        vertical-alignment: center;
+        overflow: elide;
+        color: TweeqStyle.palette(root.light).error;
+        font-size: 12px;
+    }
+}
+
+component TranslateLine inherits Rectangle {
+    in property <bool> vertical;
+    in property <length> from;
+    in property <length> to: 300px;
+    in property <length> across: 150px;
+    in property <color> ink;
+    for segment in max(0, ceil((to - from) / 3px)): Rectangle {
+        private property <length> along: root.from + segment * 3px;
+        private property <length> segment-width: min(3px, root.to - along);
+        x: root.vertical ? root.across - 1px : along;
+        y: root.vertical ? along : root.across - 1px;
+        width: root.vertical ? 2px : segment-width;
+        height: root.vertical ? segment-width : 2px;
+        background: root.ink;
+        opacity: clamp((150 - Math.sqrt(Math.pow((along + segment-width / 2) / 1px - 150, 2)
+            + Math.pow(root.across / 1px - 150, 2))) / 75, 0, 1);
+    }
+}
+
+component TranslateGuide inherits Rectangle {
+    in property <TweeqTranslateView> view;
+    in property <TweeqTranslateBounds> bounds;
+    in property <bool> light;
+    in property <bool> x-only;
+    in property <bool> y-only;
+    in property <bool> fast;
+    in property <bool> fine;
+    private property <float> scale: fast ? 0.5 : fine ? 4 : 2;
+    private property <float> pitch: 10 * scale;
+    private property <TweeqPalette> palette: TweeqStyle.palette(light);
+    width: 24px; height: 24px;
+    Rectangle {
+        x: -138px; y: -138px; width: 300px; height: 300px;
+        private property <length> left: root.edge(root.bounds.min-x, root.view.x, root.bounds.has-min-x, 0px);
+        private property <length> right: root.edge(root.bounds.max-x, root.view.x, root.bounds.has-max-x, 300px);
+        private property <length> top: root.edge(root.bounds.min-y, root.view.y, root.bounds.has-min-y, 0px);
+        private property <length> bottom: root.edge(root.bounds.max-y, root.view.y, root.bounds.has-max-y, 300px);
+        grid := Rectangle {
+            for row in min(61, ceil(300 / root.pitch)): Rectangle {
+                y: (row * root.pitch + mod(150 - root.view.y * root.scale, root.pitch)) * 1px;
+                height: 0px;
+                for column in min(61, ceil(300 / root.pitch)): Rectangle {
+                    x: (column * root.pitch + mod(150 - root.view.x * root.scale, root.pitch)) * 1px;
+                    y: 0px; width: 2px; height: 2px; border-radius: 1px;
+                    background: root.palette.muted;
+                    opacity: 0.55 * clamp((150 - Math.sqrt(Math.pow(self.x / 1px - 150, 2)
+                        + Math.pow(parent.y / 1px - 150, 2))) / 75, 0, 1);
+                }
+            }
+        }
+        if left > 0px && left < 300px: TranslateLine { vertical: true; across: parent.left; from: parent.top; to: parent.bottom; ink: root.palette.accent; }
+        if right > 0px && right < 300px: TranslateLine { vertical: true; across: parent.right; from: parent.top; to: parent.bottom; ink: root.palette.accent; }
+        if top > 0px && top < 300px: TranslateLine { across: parent.top; from: parent.left; to: parent.right; ink: root.palette.accent; }
+        if bottom > 0px && bottom < 300px: TranslateLine { across: parent.bottom; from: parent.left; to: parent.right; ink: root.palette.accent; }
+        if root.x-only: TranslateLine { ink: root.palette.accent; }
+        if root.y-only: TranslateLine { vertical: true; ink: root.palette.accent; }
+    }
+    pure function edge(bound: float, value: float, limited: bool, fallback: length) -> length {
+        return limited ? clamp((150 + (bound - value) * scale) * 1px, 0px, 300px) : fallback;
+    }
+    Rectangle {
+        x: (24px - self.width) / 2; y: -25px;
+        width: readout.preferred-width + 10px; height: 20px;
+        border-radius: 6px; border-width: 1px; border-color: root.palette.border;
+        background: root.light ? #fcfcfdd9 : #191919d9;
+        readout := Text {
+            text: "X  " + root.view.x.to-fixed(root.fine && !root.fast ? 1 : 0)
+                + "    Y  " + root.view.y.to-fixed(root.fine && !root.fast ? 1 : 0);
+            color: root.palette.text;
+            font-family: "Geist Mono"; font-size: 11px;
+            horizontal-alignment: center; vertical-alignment: center;
+        }
+    }
+}
+
+export component TweeqTranslate inherits Rectangle {
+    in property <TweeqTranslateView> view;
+    in property <TweeqTranslateBounds> bounds;
+    in property <bool> light: true;
+    in property <bool> enabled: true;
+    in property <bool> show-guide: true;
+    out property <bool> dragging: scrub.dragging && view.active;
+    out property <bool> x-only: TweeqHeldKeys.x || local-x;
+    out property <bool> y-only: TweeqHeldKeys.y || local-y;
+    private property <bool> local-x;
+    private property <bool> local-y;
+    private property <bool> fast: TweeqHeldKeys.shift;
+    private property <bool> fine: TweeqHeldKeys.alt;
+    private property <TweeqPalette> palette: TweeqStyle.palette(light);
+    width: 24px;
+    height: 24px;
+    border-radius: 4px;
+    background: !enabled ? palette.input : scrub.has-hover ? palette.accent-hover : palette.accent;
+    z: dragging ? 1 : 0;
+    forward-focus: keys;
+    accessible-role: button;
+    accessible-label: "Translate";
+
+    function notify-axis() {
+        if dragging {
+            TweeqBridge.translate-input({ key: view.key, action: TweeqAction.modifiers, shift: fast, alt: fine },
+                x-only, y-only);
+        }
+    }
+    changed x-only => { notify-axis(); }
+    changed y-only => { notify-axis(); }
+    if dragging && show-guide: TranslateGuide {
+        view: root.view; bounds: root.bounds; light: root.light;
+        x-only: root.x-only; y-only: root.y-only; fast: root.fast; fine: root.fine;
+    }
+    for dot in 9: Rectangle {
+        x: 6px + mod(dot, 3) * 5px;
+        y: 6px + floor(dot / 3) * 5px;
+        width: 2px; height: 2px;
+        border-radius: 1px;
+        background: root.enabled ? white : root.palette.muted;
+    }
+    if enabled && (view.selected || keys.has-focus): Rectangle {
+        border-width: 1px;
+        border-radius: 4px;
+        border-color: root.palette.soft;
+    }
+    keys := FocusScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        changed has-focus => {
+            if !self.has-focus { scrub.abort(); root.local-x = false; root.local-y = false; }
+        }
+        key-pressed(event) => {
+            if event.text == Key.Escape && scrub.dragging { scrub.abort(); return accept; }
+            if event.text == "x" || event.text == "X" { root.local-x = true; }
+            if event.text == "y" || event.text == "Y" { root.local-y = true; }
+            return reject;
+        }
+        key-released(event) => {
+            if event.text == "x" || event.text == "X" { root.local-x = false; }
+            if event.text == "y" || event.text == "Y" { root.local-y = false; }
+            return reject;
+        }
+        scrub := ScrubArea {
+            param-key: root.view.key;
+            enabled: root.enabled;
+            relative: true;
+            bar: false;
+            fast: root.fast;
+            fine: root.fine;
+            drag-threshold: 0;
+            mouse-cursor: self.dragging ? none : grab;
+            tap => { keys.focus(); }
+            focus-drag => { keys.focus(); }
+            send-input(event) => { return TweeqBridge.translate-input(event, root.x-only, root.y-only); }
+        }
+    }
+}
+
+export component TweeqPosition inherits HorizontalLayout {
+    in property <[TweeqVecAxis]> axes;
+    in property <TweeqTranslateView> view;
+    in property <TweeqTranslateBounds> bounds;
+    in property <bool> light: true;
+    in property <bool> enabled: true;
+    out property <bool> dragging: handle.dragging;
+    out property <Point> handle-position: handle.absolute-position;
+    out property <length> axis-width: numbers.axis-width;
+    pure public function axis-position(index: int) -> Point { return numbers.axis-position(index); }
+    spacing: 3px;
+    min-height: 24px;
+    max-height: 24px;
+    handle := TweeqTranslate {
+        view: root.view;
+        light: root.light;
+        show-guide: false;
+        enabled: root.enabled && root.axes.length == 2;
+    }
+    Rectangle {
+        horizontal-stretch: 1;
+        min-width: numbers.min-width; preferred-width: numbers.preferred-width;
+        numbers := TweeqVec {
+            axes: root.axes.length == 2 ? root.axes : [];
+            axis-marks: ["X", "Y"];
+            light: root.light;
+            enabled: root.enabled;
+        }
+        if root.dragging: TranslateGuide {
+            x: -24px - root.spacing;
+            view: root.view; bounds: root.bounds; light: root.light;
+            x-only: handle.x-only; y-only: handle.y-only;
+            fast: TweeqHeldKeys.shift; fine: TweeqHeldKeys.alt;
+        }
+    }
+}
+
+export component TweeqSize inherits Rectangle {
+    in property <[TweeqVecAxis]> axes;
+    in property <bool> light: true;
+    in property <bool> enabled: true;
+    in-out property <bool> linked: true;
+    out property <length> axis-width: numbers.axis-width;
+    pure public function axis-position(index: int) -> Point { return numbers.axis-position(index); }
+    private property <TweeqPalette> palette: TweeqStyle.palette(light);
+    min-height: 24px;
+    max-height: 24px;
+    min-width: 48px;
+    preferred-width: 224px;
+    horizontal-stretch: 1;
+    numbers := TweeqVec {
+        axes: root.axes.length == 2 ? root.axes : [];
+        light: root.light;
+        enabled: root.enabled;
+        seam-inset: 7px;
+    }
+    chain := FocusScope {
+        x: (root.width - self.width) / 2;
+        width: 20px;
+        height: 24px;
+        enabled: root.enabled && root.axes.length == 2;
+        focus-on-click: false;
+        accessible-role: checkbox;
+        accessible-label: "Lock aspect ratio";
+        accessible-checked: root.linked;
+        accessible-enabled: self.enabled;
+        accessible-action-default => { if self.enabled { root.linked = !root.linked; } }
+        key-pressed(event) => {
+            if !event.repeat && (event.text == " " || event.text == Key.Return) {
+                root.linked = !root.linked;
+                return accept;
+            }
+            return reject;
+        }
+        Path {
+            x: 2px; y: 7px; width: 16px; height: 10px;
+            viewbox-width: 16; viewbox-height: 10;
+            stroke: root.linked ? (hit.has-hover ? root.palette.accent-hover : root.palette.accent) : root.palette.muted;
+            opacity: root.linked ? 1 : hit.has-hover ? 0.65 : 0.4;
+            stroke-width: 1.5px;
+            commands: root.linked
+                ? "M6 2 H4 A3 3 0 0 0 4 8 H6 M10 2 H12 A3 3 0 0 1 12 8 H10 M5 5 H11"
+                : "M5 2 H4 A3 3 0 0 0 4 8 H5 M11 2 H12 A3 3 0 0 1 12 8 H11 M7 1 L6 3 M10 7 L9 9";
+        }
+        if self.has-focus: Rectangle {
+            border-width: 1px;
+            border-color: root.palette.accent;
+            border-radius: 4px;
+        }
+        hit := TouchArea {
+            enabled: chain.enabled;
+            mouse-cursor: pointer;
+            clicked => { chain.focus(); root.linked = !root.linked; }
+        }
+    }
+}

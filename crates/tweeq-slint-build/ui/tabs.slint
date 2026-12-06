@@ -1,0 +1,134 @@
+import { TweeqStyle, TweeqPalette } from "style.slint";
+import { TweeqPaneRect } from "pane-split.slint";
+
+export struct TweeqTabItem {
+    id: string,
+    label: string,
+    icon: image,
+    disabled: bool,
+    hidden: bool,
+}
+
+component TabLabel inherits Rectangle {
+    in property <TweeqTabItem> item;
+    in property <bool> selected;
+    in property <bool> vertical;
+    in property <bool> light;
+    in property <length> row-height;
+    callback activate();
+    private property <TweeqPalette> palette: TweeqStyle.palette(light);
+    private property <color> ink: hit.has-hover ? palette.accent : palette.text;
+    visible: !item.hidden;
+    preferred-width: item.hidden ? 0px : label.preferred-width;
+    max-width: item.hidden ? 0px : 10000px;
+    min-height: item.hidden ? 0px : row-height;
+    max-height: self.min-height;
+    accessible-role: tab;
+    accessible-label: item.label;
+    accessible-enabled: !item.disabled && !item.hidden;
+    accessible-item-selected: selected;
+    accessible-action-default => { if !item.disabled && !item.hidden { activate(); } }
+    clip: true;
+
+    label := HorizontalLayout {
+        padding-left: vertical ? 10px : 7px;
+        padding-right: 7px;
+        padding-bottom: vertical ? 0px : 3px;
+        spacing: 4px;
+        alignment: start;
+        opacity: root.selected || hit.has-hover ? 1 : 0.4;
+        if root.item.icon.width > 0: Image {
+            width: 14px; height: 14px;
+            y: (parent.height - self.height) / 2;
+            source: root.item.icon; colorize: root.ink;
+        }
+        Text {
+            text: root.item.label; font-weight: 700;
+            vertical-alignment: center; color: root.ink;
+            overflow: elide;
+        }
+    }
+    Rectangle {
+        x: 0px; y: root.vertical ? 0px : root.height - 3px;
+        width: root.vertical ? 3px : root.width;
+        height: root.vertical ? root.height : 3px;
+        background: root.selected ? root.ink : transparent;
+    }
+    hit := TouchArea {
+        enabled: !root.item.disabled && !root.item.hidden;
+        mouse-cursor: pointer;
+        clicked => { root.activate(); }
+    }
+}
+
+export component TweeqTabs inherits Rectangle {
+    in property <[TweeqTabItem]> items;
+    in property <string> active-id;
+    in property <bool> vertical;
+    in property <bool> light: true;
+    in property <length> tab-height: 28px;
+    in property <length> tab-list-width: 112px;
+    out property <string> selected-id: active-id;
+    out property <TweeqPaneRect> panel: {
+        x: panel-x, y: panel-y, width: max(0px, root.width - panel-x), height: max(0px, root.height - panel-y)
+    };
+    callback selection-changed(string);
+    callback adjacent-tab([TweeqTabItem], string, bool) -> string;
+    preferred-height: 116px;
+    clip: true;
+    private property <length> panel-x: vertical ? min(root.width, tab-list-width + 10px) : 0px;
+    private property <length> panel-y: vertical ? 0px : min(root.height, tab-height + 8px);
+    public function focus-tab-list() { list.focus(); }
+    function select(id: string) {
+        if id != "" && id != active-id { root.selection-changed(id); }
+    }
+
+    list := FocusScope {
+        x: 0px; y: 0px;
+        width: root.vertical ? min(root.width, root.tab-list-width) : root.width;
+        height: root.vertical ? root.height : min(root.height, root.tab-height);
+        enabled: root.items.length > 0;
+        focus-on-click: false;
+        accessible-role: tab-list;
+        key-pressed(event) => {
+            if event.modifiers.alt || event.modifiers.control || event.modifiers.meta { return reject; }
+            let forward = root.vertical ? Key.DownArrow : Key.RightArrow;
+            let backward = root.vertical ? Key.UpArrow : Key.LeftArrow;
+            if event.text == forward || event.text == backward {
+                root.select(root.adjacent-tab(root.items, root.active-id, event.text == forward));
+                return accept;
+            }
+            return reject;
+        }
+        Rectangle {
+            clip: true;
+            if !root.vertical: HorizontalLayout {
+                alignment: start;
+                for item in root.items: TabLabel {
+                    item: item; light: root.light; selected: item.id == root.active-id; row-height: root.tab-height;
+                    activate => { list.focus(); root.select(item.id); }
+                }
+            }
+            if root.vertical: VerticalLayout {
+                alignment: start;
+                for item in root.items: TabLabel {
+                    item: item; light: root.light; selected: item.id == root.active-id; row-height: root.tab-height;
+                    vertical: true;
+                    activate => { list.focus(); root.select(item.id); }
+                }
+            }
+        }
+    }
+    if vertical: Rectangle {
+        x: root.tab-list-width + 2px; y: 0px;
+        width: 1px; height: root.height;
+        background: TweeqStyle.palette(root.light).border;
+    }
+    Rectangle {
+        x: root.panel.x; y: root.panel.y;
+        width: root.panel.width; height: root.panel.height;
+        clip: true;
+        accessible-role: tab-panel;
+        @children
+    }
+}

@@ -1,0 +1,133 @@
+import { TweeqAction, TweeqBridge, TweeqValueAction } from "bridge.slint";
+import { TweeqStyle, TweeqPalette } from "style.slint";
+
+component ButtonFace inherits Rectangle {
+    in property <string> label;
+    in property <image> icon;
+    in property <bool> chevron;
+    in property <bool> light: true;
+    in property <bool> enabled: true;
+    in property <bool> active: true;
+    in property <bool> selected;
+    in property <bool> subtle;
+    out property <bool> hovered: touch.has-hover;
+    out property <bool> focused: keys.has-focus;
+    in property <string> selection-key;
+    callback activated();
+    private property <TweeqPalette> palette: TweeqStyle.palette(light);
+    private property <color> ink: active || (subtle && touch.has-hover && enabled) ? #fff : palette.text;
+    min-width: 24px;
+    preferred-width: max(24px, content.preferred-width);
+    min-height: 24px;
+    max-height: 24px;
+    border-radius: 4px;
+    background: active
+        ? (touch.has-hover || touch.pressed ? palette.accent-hover : palette.accent)
+        : touch.has-hover ? (subtle ? palette.accent-hover : palette.input-hover)
+        : subtle ? palette.border : palette.input;
+    opacity: enabled ? 1 : 0.4;
+    clip: true;
+    accessible-role: button;
+    accessible-label: label;
+    accessible-enabled: enabled;
+    accessible-action-default => { if enabled { activated(); } }
+    forward-focus: keys;
+
+    content := HorizontalLayout {
+        padding-left: root.label == "" ? 3px : root.icon.width > 0 ? 6px : 9px;
+        padding-right: root.label == "" ? 3px : 9px;
+        spacing: 6px;
+        Rectangle { horizontal-stretch: 1; }
+        if root.icon.width > 0: Rectangle {
+            width: 18px;
+            Image {
+                source: root.icon;
+                y: 3px;
+                width: 18px; height: 18px;
+                colorize: root.ink;
+            }
+        }
+        if root.label != "": Text {
+            text: root.label;
+            color: root.ink;
+            font-family: "Geist";
+            font-size: 12px;
+            vertical-alignment: center;
+            horizontal-stretch: 0;
+            overflow: elide;
+        }
+        Rectangle { horizontal-stretch: 1; }
+        if root.chevron: Rectangle {
+            width: 9px;
+            Path {
+                y: 10px;
+                width: 9px; height: 5px;
+                stroke: root.ink;
+                stroke-width: 1.5px;
+                opacity: 0.65;
+                commands: "M0 0 L4.5 5 L9 0";
+            }
+        }
+    }
+    if keys.has-focus || selected: Rectangle {
+        border-radius: 4px;
+        border-width: 1px;
+        border-color: root.active ? root.palette.input : root.palette.accent;
+    }
+    keys := FocusScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        key-released(event) => {
+            if event.text == " " || event.text == Key.Return {
+                root.activated();
+                return accept;
+            }
+            return reject;
+        }
+        touch := TouchArea {
+            enabled: root.enabled;
+            mouse-cursor: pointer;
+            clicked => { if root.selection-key == "" { root.activated(); } }
+            pointer-event(event) => {
+                if root.selection-key == "" || event.button != PointerEventButton.left {
+                    return;
+                }
+                if event.kind == PointerEventKind.down { keys.focus(); }
+                if event.kind == PointerEventKind.up && self.has-hover {
+                    if event.modifiers.control || event.modifiers.meta || event.modifiers.shift {
+                        TweeqBridge.input({ key: root.selection-key, action: TweeqAction.select,
+                            shift: event.modifiers.shift, control: event.modifiers.control || event.modifiers.meta });
+                    } else { root.activated(); }
+                }
+            }
+        }
+    }
+}
+
+export component TweeqButton inherits ButtonFace {}
+
+export component TweeqButtonToggle inherits Rectangle {
+    in property <string> param-key;
+    in property <string> label;
+    in property <image> icon;
+    in property <bool> value;
+    in property <bool> selected;
+    in property <bool> light: true;
+    in property <bool> enabled: true;
+    min-width: 24px;
+    preferred-width: face.preferred-width;
+    min-height: 24px;
+    max-height: 24px;
+    face := ButtonFace {
+        label: root.label;
+        icon: root.icon;
+        light: root.light;
+        enabled: root.enabled;
+        active: root.value;
+        selected: root.selected;
+        selection-key: root.param-key;
+        accessible-role: checkbox;
+        accessible-checked: root.value;
+        activated => { TweeqBridge.value-input({ key: root.param-key, action: TweeqValueAction.toggle }); }
+    }
+}

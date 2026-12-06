@@ -1,0 +1,195 @@
+import { TweeqSearchInput, TweeqSearchResults } from "search-popup.slint";
+import { TweeqStyle, TweeqPalette } from "style.slint";
+import { TweeqPopoverCard } from "popover.slint";
+
+export struct TweeqCommand {
+    id: string,
+    label: string,
+    icon: image,
+    shortcut: string,
+}
+
+export component TweeqCommandPalette inherits Rectangle {
+    in property <[TweeqCommand]> commands;
+    in property <[string]> history;
+    in property <bool> light: true;
+    in property <bool> enabled: true;
+    in property <length> viewport-width;
+    in property <length> viewport-height;
+    out property <bool> is-open: popup.is-open;
+    pure callback find([TweeqCommand], [string], string) -> [int];
+    callback invoked(string);
+    callback shortcut(KeyEvent) -> EventResult;
+    shortcut(event) => { return reject; }
+    private property <TweeqPalette> palette: TweeqStyle.palette(root.light);
+    private property <string> search-text;
+    private property <[int]> matches: find(commands, history, search-text);
+    private property <int> cursor;
+    private property <int> enter-row: -1;
+    private property <bool> dispatching;
+    private property <length> query-height: 48px;
+    private property <length> card-width: min(400px, max(0px, viewport-width - 16px));
+    private property <length> card-top: min(viewport-height * 0.2, max(0px, viewport-height - query-height - 22px - 32px - 8px));
+    private property <length> header-height: search-text == "" && matches.length > 0 &&
+        viewport-height - card-top >= query-height + 22px + 32px + 8px ? 22px : 0px;
+    private property <length> list-height: min(max(1, matches.length) * 32px,
+        max(0px, viewport-height - card-top - query-height - header-height - 8px));
+
+    public function show() {
+        if enabled && !dispatching && !is-open && card-width >= 48px && viewport-height >= query-height + 8px {
+            search-text = "";
+            cursor = 0;
+            popup.show();
+        }
+    }
+    public function close() {
+        enter-row = -1;
+        if is-open { popup.close(); }
+    }
+    changed enabled => { if !enabled { close(); } }
+    changed matches => { cursor = 0; enter-row = -1; }
+
+    pure function valid(index: int) -> bool { return index >= 0 && index < commands.length; }
+    function invoke(row: int) {
+        if !is-open || dispatching || row < 0 || row >= matches.length { return; }
+        let index = matches[row];
+        if !valid(index) || commands[index].id == "" { return; }
+        let id = commands[index].id;
+        dispatching = true;
+        root.close();
+        root.invoked(id);
+        dispatching = false;
+    }
+
+    popup := PopupWindow {
+        x: -root.absolute-position.x; y: -root.absolute-position.y;
+        width: root.viewport-width; height: root.viewport-height;
+        close-policy: no-auto-close;
+        forward-focus: query;
+        TouchArea {
+            clicked => { root.close(); }
+            scroll-event(event) => { return accept; }
+        }
+        keys := FocusScope {
+            x: (root.viewport-width - root.card-width) / 2; y: root.card-top;
+            width: root.card-width; height: root.query-height + root.header-height + root.list-height + 8px;
+            focus-on-click: false;
+            focus-on-tab-navigation: false;
+            accessible-role: groupbox;
+            accessible-label: "Command palette";
+            capture-key-pressed(event) => {
+                if query.composing {
+                    if event.text == Key.Return || event.text == Key.Escape {
+                        root.enter-row = -1;
+                        return accept;
+                    }
+                    return reject;
+                }
+                if event.text == Key.Escape {
+                    if !event.repeat { root.close(); }
+                    return accept;
+                }
+                if event.text == Key.Return {
+                    if !event.repeat { root.enter-row = root.cursor; }
+                    return accept;
+                }
+                if event.text == Key.UpArrow || event.text == Key.DownArrow {
+                    if root.matches.length > 0 {
+                        root.cursor = mod(root.cursor + (event.text == Key.UpArrow ? -1 : 1), root.matches.length);
+                        list.reveal(root.cursor, 32px);
+                    }
+                    return accept;
+                }
+                return root.shortcut(event);
+            }
+            capture-key-released(event) => {
+                if event.text != Key.Return { return reject; }
+                // Finish on release so it cannot activate the restored opener.
+                let row = root.enter-row;
+                root.enter-row = -1;
+                if !query.composing { root.invoke(row); }
+                return accept;
+            }
+            TweeqPopoverCard {
+                width: parent.width; height: parent.height;
+                surface: root.palette.surface; outline: root.palette.border;
+                absorb-wheel: true;
+                drop-shadow-color: #15182353; drop-shadow-blur: 24px;
+                Rectangle {
+                    x: 0px; y: 0px; width: root.card-width; height: root.query-height;
+                    clip: true;
+                    Rectangle {
+                        x: 8px; y: 6px; width: max(0px, parent.width - 16px); height: parent.height - 12px;
+                        background: root.palette.input; border-radius: 4px;
+                    }
+                    Path {
+                        x: 14px; y: 17px; width: 14px; height: 14px;
+                        stroke: root.palette.muted; stroke-width: 1.5px;
+                        commands: "M 9,9 L 13,13 M 10,6 A 4,4 0 1,0 2,6 A 4,4 0 1,0 10,6";
+                    }
+                    TouchArea { clicked => { query.focus(); } }
+                    Text {
+                        x: 34px; y: 0px; height: parent.height; width: max(0px, parent.width - 48px);
+                        text: "Search menus and commands"; font-size: 14px;
+                        vertical-alignment: center; overflow: elide;
+                        color: root.palette.muted;
+                        visible: query.text == "" && !query.composing;
+                    }
+                    query := TweeqSearchInput {
+                        x: 34px; y: 0px; height: parent.height; width: max(0px, parent.width - 48px);
+                        font-size: 14px; vertical-alignment: center; color: root.palette.text;
+                        selection-background-color: root.palette.accent; selection-foreground-color: #fff;
+                        accessible-label: "Search menus and commands";
+                        edited => {
+                            root.search-text = self.text;
+                            root.cursor = 0;
+                            list.content-y = 0px;
+                        }
+                    }
+                }
+                if root.header-height > 0px: Text {
+                    x: 15px; y: root.query-height; height: root.header-height;
+                    text: "Recent Actions"; font-weight: 700; color: root.palette.muted;
+                }
+                list := TweeqSearchResults {
+                    x: 9px; y: root.query-height + root.header-height;
+                    width: max(0px, parent.width - 18px); height: root.list-height;
+                    content-height: max(self.height, root.matches.length * 32px);
+                    for index[i] in root.matches: Rectangle {
+                        property <TweeqCommand> command: root.valid(index) ? root.commands[index] : {};
+                        property <bool> selected: root.cursor == i;
+                        property <color> ink: selected ? #fff : root.palette.text;
+                        y: i * 32px; width: list.width; height: 32px;
+                        border-radius: 4px;
+                        background: selected ? root.palette.accent : transparent;
+                        accessible-role: list-item;
+                        accessible-label: command.label;
+                        accessible-item-selected: selected;
+                        accessible-action-default => { root.invoke(i); }
+                        HorizontalLayout {
+                            padding-left: 6px; padding-right: 6px; spacing: 8px;
+                            if command.icon.width > 0: Image {
+                                width: 20px; height: 20px;
+                                source: command.icon; colorize: ink;
+                            }
+                            Text { text: command.label; color: ink; vertical-alignment: center; overflow: elide; }
+                            Text { text: command.shortcut; color: ink; opacity: 0.75; vertical-alignment: center; }
+                        }
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            pointer-event(event) => {
+                                if event.kind == PointerEventKind.move { root.cursor = i; }
+                            }
+                            clicked => { root.invoke(i); }
+                        }
+                    }
+                    if root.matches.length == 0: Text {
+                        width: list.width; height: 32px; color: root.palette.muted;
+                        text: root.search-text == "" ? "No recent actions" : "No matches";
+                        vertical-alignment: center; horizontal-alignment: center;
+                    }
+                }
+            }
+        }
+    }
+}

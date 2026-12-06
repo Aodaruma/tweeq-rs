@@ -1,0 +1,117 @@
+import { ScrollView } from "std-widgets.slint";
+import { TweeqStyle, TweeqPalette } from "style.slint";
+import { TweeqBridge } from "bridge.slint";
+
+export component TweeqCode inherits Rectangle {
+    in property <string> value;
+    in property <string> language: "text";
+    in property <string> label: "Code";
+    in property <bool> read-only;
+    in property <bool> enabled: true;
+    in property <bool> light: true;
+    in property <int> reset-token;
+    callback commit-edit(string, string) -> bool;
+    callback preview-edit(string, string);
+    out property <bool> dirty: text.text != root.value;
+    out property <bool> focused: text.has-focus;
+    private property <bool> rejected;
+    private property <TweeqPalette> palette: TweeqStyle.palette(light);
+    min-height: 240px; preferred-height: 240px; max-height: 240px;
+    min-width: 0px; preferred-width: 224px; horizontal-stretch: 1;
+    border-radius: 4px;
+    border-width: focused || rejected ? 1px : 0px;
+    border-color: rejected ? palette.error : palette.accent;
+    background: palette.input;
+    clip: true;
+    forward-focus: text;
+
+    public function cancel() {
+        if dirty || rejected {
+            text.text = value;
+            root.preview-edit(root.language, root.value);
+        }
+        rejected = false;
+    }
+    public function commit() -> bool {
+        if !dirty { return true; }
+        if read-only || !enabled || text.preedit-text != "" { return false; }
+        let accepted = commit-edit(language, text.text);
+        rejected = !accepted;
+        return accepted;
+    }
+    changed value => {
+        if text.text != value { cancel(); }
+        rejected = false;
+    }
+    changed read-only => { if read-only { cancel(); } }
+    changed enabled => { if !enabled { cancel(); } }
+    changed language => { cancel(); }
+    changed reset-token => { cancel(); }
+
+    ContextMenuArea {
+        enabled: root.enabled;
+        Menu {
+            MenuItem { title: "Cut"; enabled: !root.read-only; activated => { text.cut(); } }
+            MenuItem { title: "Copy"; activated => { text.copy(); } }
+            MenuItem { title: "Paste"; enabled: !root.read-only; activated => { text.paste(); } }
+            MenuItem { title: "Select All"; activated => { text.select-all(); } }
+        }
+        scroll := ScrollView {
+            x: 6px; y: 6px;
+            width: max(0px, root.width - 12px); height: clamp(root.height - 12px, 0px, 228px);
+            content-width: max(self.visible-width, text.preferred-width + 1px);
+            content-height: max(self.visible-height, text.preferred-height);
+            text := TextInput {
+                text: root.value;
+                enabled: root.enabled;
+                read-only: root.read-only;
+                wrap: no-wrap;
+                single-line: false;
+                font-family: "Geist Mono"; font-size: 12px;
+                color: root.enabled ? root.palette.text : root.palette.muted;
+                selection-background-color: root.palette.accent;
+                selection-foreground-color: #fff;
+                page-height: scroll.visible-height;
+                accessible-label: root.label;
+                accessible-read-only: root.read-only;
+                edited => {
+                    // Some platform clipboard paths edit TextInput directly.
+                    if root.read-only || !root.enabled { root.cancel(); }
+                    else {
+                        root.rejected = false;
+                        root.preview-edit(root.language, self.text);
+                    }
+                }
+                key-pressed(event) => {
+                    if (event.modifiers.control || event.modifiers.meta) &&
+                        TweeqBridge.suppress-code-shortcut(event.text) { return accept; }
+                    // IME commits arrive separately from ordinary key events.
+                    if self.preedit-text != "" {
+                        if event.text == Key.Escape || event.text == Key.Return { return accept; }
+                        return reject;
+                    }
+                    if event.text == Key.Escape && (root.dirty || root.rejected) {
+                        root.cancel();
+                        return accept;
+                    }
+                    if event.text == Key.Return && (event.modifiers.control || event.modifiers.meta) {
+                        root.commit();
+                        return accept;
+                    }
+                    return reject;
+                }
+                changed has-focus => {
+                    if !self.has-focus && (root.read-only || !root.enabled || !root.commit()) { root.cancel(); }
+                }
+                cursor-position-changed(pos) => {
+                    let x = pos.x + scroll.content-x;
+                    let y = pos.y + scroll.content-y;
+                    scroll.content-x = clamp(scroll.content-x + clamp(x, 0px, max(0px, scroll.visible-width - 2px)) - x,
+                        min(0px, scroll.visible-width - scroll.content-width), 0px);
+                    scroll.content-y = clamp(scroll.content-y + clamp(y, 0px, max(0px, scroll.visible-height - 16px)) - y,
+                        min(0px, scroll.visible-height - scroll.content-height), 0px);
+                }
+            }
+        }
+    }
+}

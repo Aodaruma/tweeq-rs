@@ -1,35 +1,64 @@
-import { TweeqAction, TweeqBridge, TweeqColorMode } from "bridge.slint";
+import { TweeqAction, TweeqBridge, TweeqColorMode, TweeqInput } from "bridge.slint";
 
 export component ScrubArea inherits TouchArea {
     in property <string> param-key;
     in property <TweeqAction> begin-action: TweeqAction.begin-number;
     in property <bool> snap;
     in property <bool> relative: true;
+    in property <bool> bar: true;
+    in property <length> full-width: self.width;
+    in property <float> angle-offset: -90;
+    in property <bool> fine;
+    in property <bool> allow-fine: true;
+    in property <bool> fast;
+    in property <float> drag-threshold: 3;
     in property <TweeqColorMode> color-mode;
     out property <bool> dragging: active;
+    out property <float> press-x: start-x;
+    out property <float> press-y: start-y;
+    out property <bool> absolute-angle: rotary-absolute;
+    pure callback relative-at(float, float) -> bool;
     callback tap();
     callback focus-drag();
+    callback ended();
+    callback menu(length, length);
+    callback send-input(TweeqInput) -> bool;
+    send-input(event) => { return TweeqBridge.input(event); }
     private property <bool> down;
     private property <bool> active;
     private property <float> start-x;
     private property <float> start-y;
     private property <float> last-x;
     private property <float> last-y;
+    private property <bool> rotary-absolute;
+
+    relative-at(x, y) => { return relative; }
+
+    pure function effective-color-mode(alt: bool, shift: bool) -> TweeqColorMode {
+        if shift { return TweeqColorMode.hue; }
+        if allow-fine && alt && color-mode == TweeqColorMode.saturation-value { return TweeqColorMode.alpha; }
+        return color-mode;
+    }
 
     function notify-modifiers() {
         if active {
-            TweeqBridge.input({ key: param-key, action: TweeqAction.modifiers, snap: snap, color-mode: color-mode });
+            send-input({ key: param-key, action: TweeqAction.modifiers,
+                snap: snap, color-mode: effective-color-mode(fine, fast), alt: fine, shift: fast });
         }
     }
     changed snap => { notify-modifiers(); }
     changed color-mode => { notify-modifiers(); }
+    changed fine => { notify-modifiers(); }
+    changed fast => { notify-modifiers(); }
 
     public function abort() {
-        if active {
-            TweeqBridge.input({ key: param-key, action: TweeqAction.cancel });
+        let was-active = active;
+        if was-active {
+            send-input({ key: param-key, action: TweeqAction.cancel });
         }
         active = false;
         down = false;
+        if was-active { ended(); }
     }
 
     mouse-cursor: relative ? MouseCursor.ew-resize : MouseCursor.pointer;
@@ -45,21 +74,31 @@ export component ScrubArea inherits TouchArea {
         if event.kind == PointerEventKind.move && down {
             let x = self.mouse-x / 1px;
             let y = self.mouse-y / 1px;
-            if !active && Math.abs(x - start-x) + Math.abs(y - start-y) >= 3 {
+            let shift = fast || event.modifiers.shift;
+            let alt = fine || event.modifiers.alt;
+            if !active && Math.abs(x - start-x) + Math.abs(y - start-y) >= drag-threshold {
+                let is-relative = relative-at(start-x, start-y);
+                let rotary = begin-action == TweeqAction.begin-rotary;
+                rotary-absolute = rotary && !is-relative;
                 focus-drag();
-                active = TweeqBridge.input({
+                active = send-input({
                     key: param-key, action: begin-action, x: start-x, y: start-y,
-                    width: self.width / 1px, height: self.height / 1px,
-                    shift: event.modifiers.shift, alt: event.modifiers.alt, snap: snap,
-                    capture: relative && event.touch-finger-id == 0,
-                    color-mode: color-mode,
+                    width: full-width / 1px, height: self.height / 1px,
+                    shift: shift, alt: allow-fine && alt, snap: snap,
+                    control: rotary ? rotary-absolute : is-relative,
+                    dx: rotary ? angle-offset : 0,
+                    text: bar ? "" : "no-bar",
+                    capture: is-relative && (!bar || begin-action != TweeqAction.begin-number)
+                        && event.touch-finger-id == 0,
+                    color-mode: effective-color-mode(alt, shift),
                 });
             }
             if active {
-                TweeqBridge.input({
+                send-input({
                     key: param-key, action: TweeqAction.move, x: x, y: y,
-                    dx: x - last-x, dy: y - last-y, shift: event.modifiers.shift,
-                    alt: event.modifiers.alt, snap: snap, color-mode: color-mode,
+                    dx: x - last-x, dy: y - last-y, shift: shift,
+                    alt: allow-fine && alt, snap: snap,
+                    color-mode: effective-color-mode(alt, shift),
                 });
                 last-x = x;
                 last-y = y;
@@ -69,21 +108,25 @@ export component ScrubArea inherits TouchArea {
             down = false;
             if active {
                 active = false;
-                TweeqBridge.input({ key: param-key, action: TweeqAction.finish });
+                send-input({ key: param-key, action: TweeqAction.finish });
+                ended();
             } else if self.has-hover {
                 if event.modifiers.control || event.modifiers.meta || event.modifiers.shift {
-                    TweeqBridge.input({
+                    send-input({
                         key: param-key, action: TweeqAction.select,
                         shift: event.modifiers.shift,
                         control: event.modifiers.control || event.modifiers.meta,
                     });
                 } else {
+                    if begin-action != TweeqAction.begin-number {
+                        send-input({ key: param-key, action: TweeqAction.select });
+                    }
                     tap();
                 }
             }
         }
         if event.kind == PointerEventKind.up && event.button == PointerEventButton.right {
-            TweeqBridge.input({ key: param-key, action: TweeqAction.reset });
+            menu(self.mouse-x, self.mouse-y);
         }
         if event.kind == PointerEventKind.cancel {
             abort();

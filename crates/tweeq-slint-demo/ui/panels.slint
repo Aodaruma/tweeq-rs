@@ -1,0 +1,160 @@
+import {
+    TweeqButton, TweeqPaneSplit, TweeqPaneViewport, TweeqSplitMode, TweeqSplitSize,
+    TweeqPaneExpandable, TweeqTabs, TweeqTabItem
+} from "@tweeq";
+
+export component PanelExamples inherits VerticalLayout {
+    in property <bool> light: true;
+    callback tab-neighbor([TweeqTabItem], string, bool) -> string;
+    private property <color> ink: light ? #1c2024 : #edeef0;
+    private property <TweeqSplitSize> split-size: { mode: TweeqSplitMode.percent, value: 50 };
+    private property <bool> vertical-split;
+    private property <bool> narrow;
+    private property <string> split-action: "ready";
+    private property <int> split-hits;
+    private property <int> popup-hits;
+    private property <int> background-hits;
+    private property <bool> vertical-tabs;
+    private property <string> tab-id: "general";
+    private property <int> general-hits;
+    private property <int> clips-hits;
+    spacing: 7px;
+    padding-bottom: 14px;
+
+    public function outside-press(x: length, y: length) {
+        hover-pane.outside-press(x, y);
+        persistent-pane.outside-press(x, y);
+    }
+    public function dismiss-transient() -> bool { return hover-pane.dismiss-transient(); }
+
+    Text { text: "Panels"; font-size: 20px; font-weight: 600; color: root.ink; }
+    Text {
+        text: "Split · stored " + Math.round(root.split-size.value) +
+            (root.split-size.mode == TweeqSplitMode.percent ? "%" : "px") +
+            " · " + root.split-action + " · Child: " + root.split-hits;
+        color: root.ink;
+    }
+    HorizontalLayout {
+        spacing: 4px;
+        TweeqButton {
+            label: "50%"; light: root.light;
+            activated => { root.split-size = { mode: TweeqSplitMode.percent, value: 50 }; }
+        }
+        TweeqButton {
+            label: "Fixed second"; light: root.light;
+            activated => { root.split-size = { mode: TweeqSplitMode.fixed-second, value: 90 }; }
+        }
+        TweeqButton { label: root.narrow ? "Widen" : "Narrow"; light: root.light; activated => { root.narrow = !root.narrow; } }
+        TweeqButton { label: root.vertical-split ? "Horizontal" : "Vertical"; light: root.light; activated => { root.vertical-split = !root.vertical-split; } }
+    }
+    Rectangle {
+        height: 112px;
+        split := TweeqPaneSplit {
+            x: 0px; y: 0px;
+            width: root.narrow ? 62px : min(parent.width, root.split-size.mode == TweeqSplitMode.fixed-second ? 300px : 400px);
+            height: parent.height;
+            light: root.light; size: root.split-size; vertical: root.vertical-split;
+            resize-started(_) => { root.split-action = "drag"; }
+            resize-changed(next) => { root.split-size = next; }
+            resize-finished(next) => { root.split-size = next; root.split-action = "committed"; }
+            resize-cancelled(original) => { root.split-size = original; root.split-action = "cancelled"; }
+            TweeqPaneViewport {
+                bounds: split.first;
+                content-height: 220px;
+                Rectangle { x: 0px; y: 0px; width: parent.width; height: 220px; background: root.light ? #eef4fa : #252e35; }
+                Text { x: 14px; y: 6px; text: "First"; color: root.ink; }
+                TweeqButton {
+                    x: -10px; y: 29px; width: 110px; height: 24px;
+                    label: "First child"; light: root.light;
+                    activated => { root.split-hits += 1; }
+                }
+                Text { x: 14px; y: 160px; text: "First scrolled"; color: root.ink; }
+            }
+            TweeqPaneViewport {
+                bounds: split.second;
+                content-height: 220px;
+                Rectangle { x: 0px; y: 0px; width: parent.width; height: 220px; background: root.light ? #f4f2fa : #2e2937; }
+                Text { x: 14px; y: 6px; text: "Second"; color: root.ink; }
+                TweeqButton {
+                    x: max(0px, parent.width - 63px); y: 29px; width: 105px; height: 24px;
+                    label: "Second child"; light: root.light;
+                    activated => { root.split-hits += 1; }
+                }
+                Text { x: 14px; y: 160px; text: "Second scrolled"; color: root.ink; }
+            }
+        }
+    }
+    Text {
+        text: "Expandable · Child: " + root.popup-hits + " · Background: " + root.background-hits;
+        color: root.ink;
+    }
+    Rectangle {
+        height: 112px;
+        background: root.light ? #eef1f5 : #22262a;
+        hover-pane := TweeqPaneExpandable {
+            x: 8px; y: 4px;
+            panel-x: 0px; panel-width: 134px; panel-height: 67px;
+            label: "Hover pane"; light: root.light;
+            Text { x: 8px; y: 5px; text: "Hover panel"; color: root.ink; }
+            TweeqButton {
+                x: 8px; y: 27px; width: 108px; height: 24px;
+                label: "Hover child"; light: root.light;
+                activated => { root.popup-hits += 1; }
+            }
+        }
+        Text { x: 48px; y: 12px; text: "Hover"; color: root.ink; }
+        persistent-pane := TweeqPaneExpandable {
+            x: 150px; y: 4px;
+            panel-x: 0px; panel-width: 134px; panel-height: 67px;
+            label: "Persistent pane"; light: root.light; persistent: true;
+            Text { x: 8px; y: 5px; text: "Persistent panel"; color: root.ink; }
+            TweeqButton {
+                x: 8px; y: 27px; width: 108px; height: 24px;
+                label: "Persistent child"; light: root.light;
+                activated => { root.popup-hits += 1; }
+            }
+        }
+        Text { x: 190px; y: 12px; text: "Persistent"; color: root.ink; }
+        TweeqButton {
+            x: parent.width - self.width - 8px; y: 70px; width: 106px; height: 24px;
+            label: "Background"; light: root.light;
+            activated => { self.focus(); root.background-hits += 1; }
+        }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        Text { text: "Tabs · " + tabs.selected-id + " · General: " + root.general-hits + " · Clips: " + root.clips-hits; color: root.ink; }
+        TweeqButton { label: root.vertical-tabs ? "Horizontal tabs" : "Vertical tabs"; light: root.light; activated => { root.vertical-tabs = !root.vertical-tabs; } }
+    }
+    tabs := TweeqTabs {
+        height: 104px;
+        light: root.light; vertical: root.vertical-tabs;
+        items: [
+            { id: "general", label: "General" },
+            { id: "disabled", label: "Disabled", disabled: true },
+            { id: "hidden", label: "Hidden", hidden: true },
+            { id: "clips", label: "Clips", icon: @image-url("play.svg") },
+        ];
+        active-id: root.tab-id;
+        selection-changed(id) => { root.tab-id = id; }
+        adjacent-tab(items, id, forward) => { return root.tab-neighbor(items, id, forward); }
+        Rectangle {
+            visible: tabs.selected-id == "general";
+            background: root.light ? #f6f7fa : #252529;
+            TweeqButton {
+                x: 8px; y: 8px; width: 116px; height: 24px;
+                label: "General child"; light: root.light;
+                activated => { self.focus(); root.general-hits += 1; }
+            }
+        }
+        Rectangle {
+            visible: tabs.selected-id == "clips";
+            background: root.light ? #edf4ef : #252c26;
+            TweeqButton {
+                x: 140px; y: 8px; width: 112px; height: 24px;
+                label: "Clips child"; light: root.light;
+                activated => { self.focus(); root.clips-hits += 1; }
+            }
+        }
+    }
+}

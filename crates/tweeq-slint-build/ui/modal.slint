@@ -1,0 +1,224 @@
+import { ScrollView } from "std-widgets.slint";
+import { TweeqButton } from "button.slint";
+import { TweeqComplex, TweeqComplexField } from "complex.slint";
+import { TweeqTabs, TweeqTabItem } from "tabs.slint";
+import { TweeqStyle, TweeqPalette } from "style.slint";
+
+export component TweeqPaneModal inherits Rectangle {
+    in property <string> title: "Dialog";
+    in property <bool> light: true;
+    in property <length> viewport-width;
+    in property <length> viewport-height;
+    in property <length> content-width: 420px;
+    in property <length> content-height: 260px;
+    in property <string> cancel-label: "Close";
+    in property <string> accept-label;
+    out property <bool> is-open: popup.is-open;
+    out property <length> body-width: max(0px, card-width - 24px);
+    out property <length> body-height: max(0px, card-height - 92px);
+    callback opening();
+    callback accepted() -> bool;
+    callback cancelled();
+    callback closed();
+    callback outside-pressed();
+    accepted => { return true; }
+    private property <length> card-width: min(max(0px, root.viewport-width - 24px), max(0px, root.content-width));
+    private property <length> card-height: min(max(0px, root.viewport-height - 24px), max(92px, root.content-height + 92px));
+    private property <TweeqPalette> palette: TweeqStyle.palette(root.light);
+    private property <bool> emphasized;
+    private property <int> generation;
+    private property <int> pending-generation;
+
+    public function show() {
+        if !is-open && body-width >= 55px && card-height >= 92px {
+            root.opening();
+            popup.show();
+        }
+    }
+    // Programmatic close does not apply the user's Cancel action.
+    public function dismiss() {
+        generation += 1;
+        if is-open { popup.close(); }
+    }
+    public function cancel() {
+        if is-open {
+            root.cancelled();
+            root.dismiss();
+        }
+    }
+    public function invalidate-accept() { generation += 1; }
+    changed is-open => { if !is-open { generation += 1; root.closed(); } }
+
+    // The popup is its own Slint focus tree, including Tab/Backtab wrap and
+    // restoration of the focused item that opened it.
+    popup := PopupWindow {
+        x: -root.absolute-position.x; y: -root.absolute-position.y;
+        width: root.viewport-width; height: root.viewport-height;
+        close-policy: no-auto-close;
+        forward-focus: dialog;
+        Rectangle { background: #15182353; }
+        TouchArea {
+            pointer-event(event) => {
+                if event.kind == PointerEventKind.down {
+                    root.emphasized = true;
+                    if pulse.running { pulse.restart(); } else { pulse.start(); }
+                    root.outside-pressed();
+                }
+            }
+            scroll-event(event) => { return accept; }
+        }
+        pulse := Timer {
+            interval: 190ms; running: false;
+            triggered => { self.stop(); root.emphasized = false; }
+        }
+        // Give the focused editor's blur handler a turn before Save.
+        accept-after-focus := Timer {
+            interval: 1ms; running: false;
+            triggered => {
+                self.stop();
+                let generation = root.pending-generation;
+                if root.is-open && generation == root.generation {
+                    if root.accepted() && generation == root.generation { root.dismiss(); }
+                }
+            }
+        }
+        dialog := FocusScope {
+            x: (root.viewport-width - root.card-width) / 2;
+            y: (root.viewport-height - root.card-height) / 2;
+            width: root.card-width; height: root.card-height;
+            focus-on-click: false;
+            focus-on-tab-navigation: false;
+            accessible-role: groupbox;
+            accessible-label: root.title;
+            // Only an unhandled Escape reaches us. Enter belongs to the
+            // focused control; there is no window-wide Save shortcut.
+            key-pressed(event) => {
+                if event.text == Key.Escape {
+                    if !event.repeat { root.cancel(); }
+                    return accept;
+                }
+                return reject;
+            }
+            Rectangle {
+                width: parent.width; height: parent.height;
+                background: root.palette.surface;
+                border-radius: 9px;
+                border-width: root.emphasized ? 3px : 1px;
+                border-color: root.emphasized ? root.palette.accent : root.palette.border;
+                animate border-width, border-color { duration: 85ms; }
+                drop-shadow-color: #12142049;
+                drop-shadow-offset-y: 6px; drop-shadow-blur: 18px;
+                TouchArea { scroll-event(event) => { return accept; } }
+                Text {
+                    x: 12px; y: 11px; width: root.body-width; height: 24px;
+                    text: root.title; font-size: 15px; font-weight: 700;
+                    color: root.palette.text; vertical-alignment: center; overflow: elide;
+                }
+                Rectangle {
+                    x: 12px; y: 40px; width: root.body-width; height: root.body-height;
+                    clip: true;
+                    @children
+                }
+                HorizontalLayout {
+                    x: 12px; y: root.card-height - 36px;
+                    width: root.body-width; height: 24px;
+                    spacing: 7px;
+                    TweeqButton { label: root.cancel-label; light: root.light; activated => { root.cancel(); } }
+                    if root.accept-label != "": TweeqButton {
+                        label: root.accept-label; light: root.light;
+                        activated => {
+                            self.focus();
+                            root.pending-generation = root.generation;
+                            accept-after-focus.start();
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component TweeqPaneModalComplex inherits TweeqPaneModal {
+    in property <[TweeqComplexField]> fields;
+    in property <length> extra-height;
+    in property <int> draft-revision;
+    callback commit-code(string, string, string) -> bool;
+    callback preview-code(string, string, string);
+    cancel-label: "Cancel";
+    accept-label: "Save";
+    form-scroll := ScrollView {
+        width: root.body-width; height: root.body-height;
+        content-width: self.visible-width;
+        content-height: stack.preferred-height;
+        stack := VerticalLayout {
+            x: 0px; y: 0px; width: parent.width; height: self.preferred-height;
+            spacing: 8px;
+            Rectangle {
+                height: root.extra-height;
+                clip: true;
+                @children
+            }
+            TweeqComplex {
+                fields: root.fields; light: root.light;
+                label-width: min(104px, self.width / 3);
+                draft-revision: root.draft-revision;
+                viewport-width: root.viewport-width; viewport-height: root.viewport-height;
+                scroll-parent(dy) => {
+                    form-scroll.content-y = clamp(form-scroll.content-y + dy,
+                        min(0px, form-scroll.visible-height - form-scroll.content-height), 0px);
+                }
+                commit-code(key, language, text) => { return root.commit-code(key, language, text); }
+                preview-code(key, language, text) => { root.preview-code(key, language, text); }
+            }
+        }
+    }
+}
+
+export component TweeqPaneModalTabs inherits TweeqPaneModal {
+    in property <[TweeqTabItem]> items;
+    in property <string> active-id;
+    in property <bool> vertical: true;
+    in property <bool> show-form: true;
+    in property <[TweeqComplexField]> fields;
+    in property <int> draft-revision;
+    callback selection-changed(string);
+    callback adjacent-tab([TweeqTabItem], string, bool) -> string;
+    callback commit-code(string, string, string) -> bool;
+    callback preview-code(string, string, string);
+    cancel-label: "Cancel";
+    accept-label: "Done";
+    tabs := TweeqTabs {
+        width: root.body-width; height: root.body-height;
+        light: root.light; vertical: root.vertical;
+        items: root.items; active-id: root.active-id;
+        tab-list-width: min(112px, root.body-width / 3);
+        selection-changed(id) => { root.selection-changed(id); }
+        adjacent-tab(items, id, forward) => { return root.adjacent-tab(items, id, forward); }
+        tab-scroll := ScrollView {
+            visible: root.show-form;
+            width: tabs.panel.width; height: tabs.panel.height;
+            content-width: self.visible-width;
+            content-height: fields.preferred-height;
+            fields := TweeqComplex {
+                x: 0px; y: 0px; width: parent.width; height: self.preferred-height;
+                fields: root.fields; light: root.light;
+                label-width: min(104px, self.width / 3);
+                draft-revision: root.draft-revision;
+                viewport-width: root.viewport-width; viewport-height: root.viewport-height;
+                scroll-parent(dy) => {
+                    tab-scroll.content-y = clamp(tab-scroll.content-y + dy,
+                        min(0px, tab-scroll.visible-height - tab-scroll.content-height), 0px);
+                }
+                commit-code(key, language, text) => { return root.commit-code(key, language, text); }
+                preview-code(key, language, text) => { root.preview-code(key, language, text); }
+            }
+        }
+        Rectangle {
+            visible: !root.show-form;
+            width: tabs.panel.width; height: tabs.panel.height;
+            clip: true;
+            changed visible => { if root.is-open { tabs.focus-tab-list(); } }
+            @children
+        }
+    }
+}

@@ -103,11 +103,8 @@ impl Capture {
         }
     }
 
-    pub(super) fn set_snap(&self, snap: bool) {
-        self.modifiers.set(GestureModifiers {
-            snap,
-            ..self.modifiers.get()
-        });
+    pub(super) fn set_modifiers(&self, modifiers: GestureModifiers) {
+        self.modifiers.set(modifiers);
     }
 
     #[cfg(any(windows, target_arch = "wasm32"))]

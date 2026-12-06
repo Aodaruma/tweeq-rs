@@ -11,9 +11,14 @@ publish = false
 tweeq-slint = { path = "packages/tweeq-slint-0.1.0-alpha.2" }
 slint = { version = "=1.18.1", default-features = false, features = ["compat-1-18", "backend-winit", "renderer-femtovg"] }
 
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+i-slint-backend-winit = { version = "=1.18.1", default-features = false, features = ["renderer-femtovg"] }
+wasm-bindgen = "0.2"
+web-sys = { version = "0.3", features = ["Document", "Element", "EventTarget", "Window"] }
+
+[target.'cfg(windows)'.dependencies]
+slint = { version = "=1.18.1", default-features = false, features = ["unstable-winit-030"] }
+
 [build-dependencies]
 tweeq-slint-build = { path = "packages/tweeq-slint-build-0.1.0-alpha.2" }
 slint-build = "=1.18.1"
-
-[patch.crates-io]
-tweeq-core = { path = "packages/tweeq-core-0.1.0-alpha.2" }

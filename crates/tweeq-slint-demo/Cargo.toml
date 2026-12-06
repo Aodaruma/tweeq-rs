@@ -23,7 +23,7 @@ i-slint-backend-winit = { version = "=1.18.1", default-features = false, feature
 js-sys = "0.3"
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
-web-sys = { version = "0.3", features = ["Document", "Element", "Event", "EventTarget", "MouseEvent", "Window"] }
+web-sys = { version = "0.3", features = ["Document", "DomRect", "Element", "Event", "EventTarget", "FocusEvent", "HtmlCanvasElement", "MouseEvent", "Node", "PointerEvent", "Window"] }
 
 [build-dependencies]
 slint-build.workspace = true

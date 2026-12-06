@@ -71,8 +71,8 @@ the same public API.
 | [`tweeq-core`](https://crates.io/crates/tweeq-core) | Renderer-independent IDs, edit sessions, selection, gestures, validation, and transforms | crates.io |
 | [`tweeq-egui`](https://crates.io/crates/tweeq-egui) | egui widgets, theme, overlays, pointer policy, and adapters | crates.io |
 | `tweeq-demo` | Native/WASM interactive component gallery | Repository only |
-| [`tweeq-slint`](crates/tweeq-slint/README.md) | Slintの編集処理とRust API | ソースで提供 |
-| [`tweeq-slint-build`](crates/tweeq-slint-build/README.md) | アプリが読み込むSlint部品のソース | ソースで提供 |
+| [`tweeq-slint`](crates/tweeq-slint/README.md) | Slintの編集処理とRust API | [crates.io](https://crates.io/crates/tweeq-slint) |
+| [`tweeq-slint-build`](crates/tweeq-slint-build/README.md) | アプリが読み込むSlint部品のソース | [crates.io](https://crates.io/crates/tweeq-slint-build) |
 | `tweeq-slint-demo` | Windows・WebのSlintギャラリー | デモ |
 
 The library crate depends only on `egui` and `tweeq-core`; `eframe` is confined
@@ -80,8 +80,11 @@ to the demo. Native and WASM builds expose the same widget API.
 
 ## Slint α版
 
-Number、Angle、ColorをWindowsとWebで試せます。ギャラリーの
-「Unlimited relative drag」を有効にすると、相対操作でポインターをロックできます。
+`tweeq-slint` と `tweeq-slint-build` の `0.1.0-alpha.2` は Rust 1.92／Slint 1.18.1
+で組み込めます。[組み込み手順](crates/tweeq-slint/README.md)を参照してください。
+WindowsとWebのギャラリーでは、Number・Angle・Colorなどの入力部品と、
+ペイン・モーダル・Timeline・ZUIの作例を試せます。ギャラリーの
+「Pointer lock」を有効にすると、相対操作でポインターをロックできます。
 
 色見本をクリックするとピッカーが開きます。CtrlまたはShiftを押しながらクリックして
 複数の色を選び、選択した色見本をドラッグすると、各色の開始値に同じ変化量を適用します。

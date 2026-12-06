@@ -1,0 +1,119 @@
+import {
+    TweeqButton, TweeqCode, TweeqCommand, TweeqCommandPalette, TweeqFloatingAnchor,
+    TweeqFloatingPosition, TweeqPaneFloating, TweeqPaneModal, TweeqRoot, TweeqTimeline
+} from "@tweeq";
+export { TweeqBridge, TweeqCommand } from "@tweeq";
+
+export component AppToolsHost inherits Window {
+    title: "External floating pane and command palette";
+    preferred-width: 640px; preferred-height: 540px;
+    background: #fff;
+    pure callback find([TweeqCommand], [string], string) -> [int];
+    callback remember(string, [string]) -> [string];
+    private property <TweeqFloatingPosition> saved: { anchor: TweeqFloatingAnchor.right-top, width: 400px, height: 400px };
+    private property <bool> show-pane: true;
+    private property <int> starts;
+    private property <int> finished;
+    private property <int> cancelled;
+    private property <int> clip-hits;
+    private property <int> background-hits;
+    private property <int> calls;
+    private property <string> last: "None";
+    private property <string> code: "// Host Code input";
+    private property <[string]> history: ["snap", "solo", "split"];
+    public function cancel-capture() { pane.cancel-resize(); }
+
+    function route-shortcut(event: KeyEvent) -> EventResult {
+        if (event.modifiers.control || event.modifiers.meta) && !event.modifiers.alt &&
+            (event.text == "p" || event.text == "P") {
+            if !event.repeat && !dialog.is-open && !editor.focused {
+                if palette.is-open { palette.close(); } else { palette.show(); }
+            }
+            return accept;
+        }
+        if event.text == Key.F4 && !event.repeat && tweeq.shortcuts-allowed {
+            saved = { anchor: TweeqFloatingAnchor.left-bottom, width: 240px, height: 280px };
+            return accept;
+        }
+        return reject;
+    }
+
+    tweeq := TweeqRoot {
+        modal-active: dialog.is-open || palette.is-open;
+        key-pressed(event) => { return root.route-shortcut(event); }
+        VerticalLayout {
+            x: 14px; y: 12px; width: min(210px, parent.width - 28px);
+            alignment: start; spacing: 7px;
+            Text { text: "External app tools"; font-weight: 700; color: #1c2024; }
+            TweeqButton {
+                label: "Toggle pane"; activated => { self.focus(); root.show-pane = !root.show-pane; }
+            }
+            TweeqButton {
+                label: "Open palette"; activated => { self.focus(); palette.show(); }
+            }
+            TweeqButton {
+                label: "Open modal"; activated => { self.focus(); dialog.show(); }
+            }
+            Text { text: "Calls: " + root.calls + " · " + root.last; color: #1c2024; }
+            Text { text: "Resize: " + root.starts + "/" + root.finished + "/" + root.cancelled; color: #1c2024; }
+            Text { text: "Saved: " + round(root.saved.width / 1px) + "×" + round(root.saved.height / 1px); color: #1c2024; }
+            TweeqButton {
+                label: "Background: " + root.background-hits;
+                activated => { self.focus(); root.background-hits += 1; }
+            }
+            editor := TweeqCode {
+                value: root.code; label: "Host code";
+                commit-edit(_, text) => { root.code = text; return true; }
+            }
+        }
+        pane := TweeqPaneFloating {
+            width: parent.width; height: parent.height;
+            title: "External floating timeline"; titlebar-inset: 24px;
+            visible: root.show-pane; enabled: tweeq.shortcuts-allowed;
+            position: root.saved;
+            resize-started(_) => { root.starts += 1; }
+            resize-finished(next) => { root.saved = next; root.finished += 1; }
+            resize-cancelled(_) => { root.cancelled += 1; }
+            TweeqTimeline {
+                x: 14px; y: 8px; width: max(0px, pane.body-width - 28px); height: 84px;
+                enabled: pane.enabled && pane.body-visible;
+                scrollbar-left: 12; scrollbar-width: 60;
+                Rectangle { background: #dde5f1; }
+                TweeqButton {
+                    x: 16px; y: 16px; width: 146px; height: 24px;
+                    label: "Clip hits: " + root.clip-hits;
+                    enabled: pane.enabled && pane.body-visible;
+                    activated => { self.focus(); root.clip-hits += 1; }
+                }
+            }
+        }
+        dialog := TweeqPaneModal {
+            title: "Host modal"; content-width: 290px; content-height: 50px;
+            viewport-width: root.width; viewport-height: root.height;
+            Text { text: "The modal owns the top layer."; }
+        }
+        palette := TweeqCommandPalette {
+            viewport-width: root.width; viewport-height: root.height;
+            enabled: !dialog.is-open;
+            history: root.history;
+            commands: [
+                {id: "snap", label: "Snap to grid", shortcut: "G"},
+                {id: "solo", label: "Solo track", shortcut: "S"},
+                {id: "split", label: "Split view", shortcut: "Ctrl+2"},
+                {id: "center", label: "View center"}, {id: "guides", label: "View guides"},
+                {id: "labels", label: "View labels"}, {id: "lanes", label: "View lanes"},
+                {id: "markers", label: "View markers"}, {id: "notes", label: "View notes"},
+                {id: "overview", label: "View overview"}, {id: "range", label: "View range"},
+                {id: "ruler", label: "View ruler"}, {id: "time", label: "View time"},
+            ];
+            find(commands, history, query) => { return root.find(commands, history, query); }
+            shortcut(event) => { return root.route-shortcut(event); }
+            invoked(id) => {
+                root.history = root.remember(id, root.history);
+                root.calls += 1;
+                root.last = id + (self.is-open ? " (open)" : " (closed)");
+                if id == "split" { self.show(); }
+            }
+        }
+    }
+}

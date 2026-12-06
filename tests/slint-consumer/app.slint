@@ -1,20 +1,55 @@
 import { TweeqNumber, TweeqAngle, TweeqColor, TweeqNumberView, TweeqColorView } from "@tweeq";
-export { TweeqAction, TweeqBridge, TweeqNumberView, TweeqColorView } from "@tweeq";
+import { TweeqButton, TweeqButtonToggle, TweeqCheckbox, TweeqSwitch, TweeqString, TweeqRadio, TweeqDrum, TweeqChoiceOption } from "@tweeq";
+import { TweeqKeyScope } from "@tweeq";
+import { TweeqDropdown, TweeqPopover, TweeqTooltip, TweeqTooltipLayer } from "@tweeq";
+import { TweeqParameterGrid, TweeqParameterGroup, TweeqParameterHeading, TweeqParameterLabel, TweeqParameterRow } from "@tweeq";
+import { TweeqVec, TweeqVecAxis, TweeqTranslate, TweeqTranslateView, TweeqPosition, TweeqSize } from "@tweeq";
+export { TweeqAction, TweeqBridge, TweeqChannel, TweeqColorMode, TweeqNumberView, TweeqColorView } from "@tweeq";
+export { TweeqValueAction } from "@tweeq";
+export { TweeqVecAxis, TweeqTranslateView } from "@tweeq";
+import { TweeqTimecode, TweeqTimecodeView, TweeqCubicBezier, TweeqBezierView } from "@tweeq";
+export { TweeqTimecodeView, TweeqTimecodeDigit, TweeqBezierView } from "@tweeq";
+import { TweeqShuffle, TweeqCode, TweeqComplex, TweeqComplexField } from "@tweeq";
+export { TweeqComplexField, TweeqComplexKind } from "@tweeq";
 
 export component Consumer inherits Window {
     title: "External Tweeq consumer";
     width: 320px;
-    height: 445px;
+    height: 1420px;
     in property <TweeqNumberView> model;
     in property <TweeqNumberView> angle-model;
+    in property <TweeqNumberView> bar-model;
     in property <float> degrees;
     in property <TweeqColorView> color-model;
+    in property <bool> checked;
+    in property <string> text-value;
+    in property <int> choice;
+    in property <int> drum-choice;
+    in property <int> dropdown-choice;
+    in property <float> drum-position;
+    in property <[TweeqVecAxis]> vec-axes;
+    in property <[TweeqVecAxis]> position-axes;
+    in property <[TweeqVecAxis]> size-axes;
+    in property <TweeqTranslateView> translate-view;
+    in property <TweeqTranslateView> position-view;
+    in property <TweeqTimecodeView> timecode-view;
+    in property <TweeqBezierView> bezier-view;
+    in property <[TweeqComplexField]> complex-fields;
+    in property <string> code-text;
+    in property <string> shuffle-text;
+    callback shuffle();
+    callback commit-code(string, string) -> bool;
+    callback size-link-changed(bool);
+    private property <[TweeqChoiceOption]> options: [{ label: "apple" }, { label: "banana" }, { label: "cherry" }];
+    private property <bool> action;
 
+    TweeqKeyScope {
+        width: 100%;
+        height: 100%;
     TweeqNumber {
         x: 20px;
         y: 20px;
         width: 240px;
-        height: 28px;
         view: root.model;
     }
 
@@ -31,5 +66,108 @@ export component Consumer inherits Window {
         y: 105px;
         width: 240px;
         view: root.color-model;
+        viewport-width: root.width;
+        viewport-height: root.height;
     }
+
+    TweeqNumber {
+        x: 20px;
+        y: 142px;
+        width: 240px;
+        view: root.bar-model;
+        step-fraction: 0.01;
+        fully-clamped: true;
+    }
+
+    VerticalLayout {
+        x: 20px;
+        y: 180px;
+        width: 224px;
+        height: self.preferred-height;
+        spacing: 9px;
+        TweeqButton { label: root.action ? "Done" : "Action"; activated => { root.action = true; } }
+        TweeqButtonToggle { param-key: "boolean"; label: "Toggle"; value: root.checked; }
+        TweeqCheckbox { param-key: "boolean"; label: "Checkbox"; value: root.checked; }
+        TweeqSwitch { param-key: "boolean"; label: "Switch"; value: root.checked; }
+        TweeqString { param-key: "string"; value: root.text-value; }
+        TweeqRadio { param-key: "radio"; options: root.options; value: root.choice; }
+        TweeqDrum { param-key: "drum"; options: root.options; value: root.drum-choice; position: root.drum-position; }
+    }
+    grid := TweeqParameterGrid {
+        x: 20px;
+        y: 444px;
+        width: 260px;
+        height: self.preferred-height;
+        label-width: 88px;
+        TweeqParameterHeading { label: "Overlays"; }
+        group := TweeqParameterGroup {
+            label: "Search";
+            label-width: grid.label-width;
+            TweeqParameterRow {
+                TweeqParameterLabel { width: group.label-width; text: "Dropdown"; }
+                TweeqDropdown {
+                    param-key: "dropdown";
+                    enabled: group.expanded;
+                    options: root.options;
+                    value: root.dropdown-choice;
+                    viewport-width: root.width;
+                    viewport-height: root.height;
+                }
+            }
+            TweeqParameterRow {
+                TweeqParameterLabel { width: group.label-width; text: "Popover"; }
+                Rectangle {
+                    open := TweeqButton { label: "Open"; activated => { self.focus(); pane.show(); } }
+                    TweeqTooltip { text: "Show popover"; hovered: open.hovered; focused: open.focused; }
+                    pane := TweeqPopover {
+                        viewport-width: root.width;
+                        viewport-height: root.height;
+                        content-height: 24px;
+                        TweeqButton { label: "Close"; activated => { pane.close(); } }
+                    }
+                }
+            }
+        }
+    }
+    TweeqParameterGrid {
+        x: 20px; y: 592px; width: 260px; height: self.preferred-height;
+        TweeqParameterHeading { label: "Geometry"; }
+        TweeqVec { axes: root.vec-axes; }
+        TweeqParameterRow {
+            TweeqTranslate { view: root.translate-view; }
+            Text { text: root.translate-view.x.to-fixed(1) + ", " + root.translate-view.y.to-fixed(1); }
+        }
+        TweeqPosition { axes: root.position-axes; view: root.position-view; }
+        TweeqSize { axes: root.size-axes; changed linked => { root.size-link-changed(self.linked); } }
+    }
+    TweeqTimecode {
+        x: 20px; y: 740px; width: 240px;
+        view: root.timecode-view;
+        viewport-width: root.width; viewport-height: root.height;
+    }
+    TweeqCubicBezier {
+        x: 20px; y: 775px;
+        view: root.bezier-view;
+        viewport-width: root.width; viewport-height: root.height;
+    }
+    TweeqShuffle {
+        x: 20px; y: 815px;
+        generate => { root.shuffle(); }
+    }
+    Text { x: 55px; y: 815px; height: 24px; text: root.shuffle-text; vertical-alignment: center; }
+    TweeqCode {
+        x: 20px; y: 855px; width: 260px;
+        value: root.code-text; language: "text";
+        commit-edit(language, draft) => { return root.commit-code(language, draft); }
+    }
+    TweeqComplex {
+        x: 20px; y: 1110px; width: 260px; height: self.preferred-height;
+        title: "Layer"; fields: root.complex-fields; label-width: 72px;
+        viewport-width: root.width; viewport-height: root.height;
+        commit-code(key, language, draft) => {
+            return key == "notes" && root.commit-code(language, draft);
+        }
+    }
+    }
+    TweeqTooltipLayer { width: 100%; height: 100%; }
 }

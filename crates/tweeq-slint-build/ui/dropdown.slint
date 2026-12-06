@@ -1,0 +1,309 @@
+import { ChoiceControl } from "choice.slint";
+import { TweeqBridge } from "bridge.slint";
+import { TweeqSearchInput, TweeqSearchResults } from "search-popup.slint";
+
+component DropdownContinuation inherits Rectangle {
+    in property <bool> above;
+    in property <color> surface;
+    in property <color> ink;
+    width: 16px;
+    height: 10px;
+    border-radius: 4px;
+    background: surface;
+    Path {
+        x: 4px; y: 3px;
+        width: 8px; height: 4px;
+        stroke: root.ink;
+        stroke-width: 1.3px;
+        commands: root.above ? "M0 4 L4 0 L8 4" : "M0 0 L4 4 L8 0";
+    }
+}
+
+component DropdownLabel inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <color> ink;
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 5px;
+        alignment: center;
+        if root.icon.width > 0: Image {
+            source: root.icon;
+            width: 18px;
+            height: 18px;
+            colorize: root.ink;
+        }
+        Text {
+            text: root.text;
+            color: root.ink;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            overflow: elide;
+            font-family: "Geist";
+            font-size: 12px;
+        }
+    }
+}
+
+export component TweeqDropdown inherits ChoiceControl {
+    in property <length> viewport-width;
+    in property <length> viewport-height;
+    in property <bool> invalid;
+    out property <bool> is-open: popup.is-open;
+    private property <bool> editing;
+    private property <bool> captured;
+    private property <int> initial: -1;
+    private property <[int]> results;
+    private property <int> cursor: -1;
+    private property <image> no-icon;
+    private property <length> anchor-x: self.absolute-position.x;
+    private property <length> anchor-y: self.absolute-position.y;
+    private property <length> margin: 6px;
+    private property <length> menu-width: min(root.width, viewport-width - margin * 2);
+    private property <length> menu-x: clamp(anchor-x, margin, max(margin, viewport-width - menu-width - margin));
+    private property <length> desired-height: max(1, editing ? results.length : root.options.length) * 24px + 2px;
+    private property <length> below: max(0px, viewport-height - anchor-y - 24px - margin);
+    private property <length> above: max(0px, anchor-y - margin);
+    private property <bool> filter-above: editing && below < desired-height && above > below;
+    private property <length> aligned-top: anchor-y - max(initial, 0) * 24px - 1px;
+    private property <length> unedited-top: clamp(aligned-top, margin, max(margin, viewport-height - margin - 26px));
+    private property <length> unedited-crop: max(0px, unedited-top - aligned-top);
+    private property <length> menu-height: min(desired-height,
+        editing ? (filter-above ? above : below)
+        : min(max(26px, desired-height - unedited-crop), viewport-height - margin - unedited-top));
+    private property <length> menu-y: editing
+        ? (filter-above ? anchor-y - menu-height : anchor-y + 24px)
+        : unedited-top;
+    private property <length> initial-scroll: editing ? 0px : -unedited-crop;
+    min-height: 24px;
+    max-height: 24px;
+    background: base-mouse.has-hover ? root.palette.input-hover : root.palette.input;
+    border-width: button-keys.has-focus || root.selected || invalid ? 1px : 0px;
+    border-color: invalid ? root.palette.error : root.palette.accent;
+    forward-focus: button-keys;
+    accessible-role: combobox;
+    accessible-expandable: true;
+    accessible-expanded: is-open;
+    accessible-enabled: root.enabled;
+    accessible-value: root.value >= 0 && root.value < root.options.length ? root.options[root.value].label : "";
+    accessible-action-expand => { button-keys.focus(); root.open-list(); }
+
+    public function close() { close-list(false); }
+    function open-list() {
+        if !captured && !popup.is-open && viewport-width > 12px && viewport-height >= 36px && root.begin-choice() {
+            captured = true;
+            initial = root.value;
+            editing = false;
+            cursor = root.value >= 0 && root.value < root.options.length ? root.value : -1;
+            popup.show();
+        }
+    }
+    function close-list(commit: bool) {
+        if captured {
+            captured = false;
+            root.finish-choice(commit);
+        }
+        if popup.is-open { popup.close(); }
+    }
+    function option-at(position: int) -> int {
+        let index = editing && position >= 0 && position < results.length ? results[position] : position;
+        return index >= 0 && index < root.options.length ? index : -1;
+    }
+    function point-at(position: int) {
+        let index = option-at(position);
+        if index >= 0 {
+            cursor = position;
+            if root.value != index { root.preview-choice(index); }
+        }
+    }
+    changed is-open => { if !is-open && captured { close-list(false); } }
+    changed enabled => { if !self.enabled { close-list(false); } }
+    changed options => { if captured { close-list(false); } }
+
+    DropdownLabel {
+        text: root.accessible-value;
+        icon: root.value >= 0 && root.value < root.options.length ? root.options[root.value].icon : root.no-icon;
+        ink: root.palette.text;
+    }
+    Path {
+        x: root.width - 14px;
+        y: 8px;
+        width: 8px; height: 8px;
+        stroke: root.palette.muted;
+        stroke-width: 1.2px;
+        commands: "M1 3 L4 0 L7 3 M1 5 L4 8 L7 5";
+    }
+    button-keys := FocusScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        focus-gained(reason) => {
+            if reason != FocusReason.popup-activation && reason != FocusReason.window-activation {
+                root.open-list();
+            }
+        }
+        key-pressed(event) => {
+            if event.text == Key.Return || event.text == " " || event.text == Key.DownArrow {
+                root.open-list();
+                return accept;
+            }
+            return reject;
+        }
+        base-mouse := TouchArea {
+            enabled: root.enabled;
+            mouse-cursor: pointer;
+            pointer-event(event) => {
+                if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                    if event.modifiers.control || event.modifiers.meta || event.modifiers.shift {
+                        root.select-parameter(event.modifiers.shift, event.modifiers.control || event.modifiers.meta);
+                    } else {
+                        button-keys.focus();
+                        root.open-list();
+                    }
+                }
+            }
+        }
+    }
+
+    popup := PopupWindow {
+        x: -root.anchor-x;
+        y: -root.anchor-y;
+        width: root.viewport-width;
+        height: root.viewport-height;
+        close-policy: no-auto-close;
+        forward-focus: query;
+
+        TouchArea {
+            clicked => { root.close-list(!root.editing || root.results.length > 0); }
+        }
+        handlers := FocusScope {
+            width: root.viewport-width;
+            height: root.viewport-height;
+            focus-on-click: false;
+            focus-on-tab-navigation: false;
+            capture-key-pressed(event) => {
+                if query.composing && (event.text == Key.Escape || event.text == Key.Return) {
+                    return accept;
+                }
+                if event.text == Key.Escape {
+                    root.close-list(false);
+                    return accept;
+                }
+                if event.text == Key.Tab || event.text == Key.Backtab {
+                    root.close-list(!root.editing || root.results.length > 0);
+                    return reject;
+                }
+                let length = root.editing ? root.results.length : root.options.length;
+                if event.text == Key.Return {
+                    if length > 0 { root.close-list(true); }
+                    return accept;
+                }
+                if event.text == Key.UpArrow || event.text == Key.DownArrow {
+                    if length > 0 {
+                        let backward = event.text == Key.UpArrow;
+                        let next = root.cursor < 0 ? (backward ? length - 1 : 0)
+                            : mod(root.cursor + (backward ? -1 : 1), length);
+                        root.point-at(next);
+                        list.reveal(next, 24px);
+                    }
+                    return accept;
+                }
+                return reject;
+            }
+
+            Rectangle {
+                x: root.menu-x;
+                y: clamp(root.anchor-y, 0px, root.viewport-height - 24px);
+                width: root.menu-width;
+                height: 24px;
+                background: root.editing ? root.palette.input : transparent;
+                border-width: root.editing ? 1px : 0px;
+                border-color: root.palette.accent;
+                border-radius: 4px;
+                query := TweeqSearchInput {
+                    x: 6px;
+                    width: max(1px, parent.width - 12px);
+                    height: 24px;
+                    opacity: root.editing ? 1 : 0;
+                    font-size: 12px;
+                    color: root.palette.text;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    changed has-focus => {
+                        if !self.has-focus && root.is-open && root.captured { root.close-list(false); }
+                    }
+                    edited => {
+                        root.results = TweeqBridge.filter-options(root.options, self.text);
+                        root.editing = true;
+                        root.cursor = -1;
+                        list.content-y = 0px;
+                        if root.results.length > 0 { root.point-at(0); }
+                    }
+                }
+            }
+
+            Rectangle {
+                x: root.menu-x;
+                y: root.menu-y;
+                width: root.menu-width;
+                height: root.menu-height;
+                border-radius: 4px;
+                border-width: 1px;
+                border-color: root.palette.border;
+                background: root.palette.surface;
+                clip: true;
+                TouchArea {}
+                list := TweeqSearchResults {
+                    x: 1px; y: 1px;
+                    width: max(0px, parent.width - 2px);
+                    height: max(0px, parent.height - 2px);
+                    content-height: max(self.height, root.desired-height - 2px);
+                    content-y: root.initial-scroll;
+                    for index in (root.editing ? root.results.length : root.options.length): Rectangle {
+                        property <int> option-index: root.option-at(index);
+                        y: index * 24px;
+                        width: list.width;
+                        height: 24px;
+                        border-radius: 4px;
+                        background: option-index == root.value ? root.palette.accent
+                            : option-index == root.initial ? root.palette.soft : transparent;
+                        DropdownLabel {
+                            text: option-index >= 0 ? root.options[option-index].label : "";
+                            icon: option-index >= 0 ? root.options[option-index].icon : root.no-icon;
+                            ink: option-index == root.value ? #fff : root.palette.text;
+                        }
+                        accessible-role: list-item;
+                        accessible-label: option-index >= 0 ? root.options[option-index].label : "";
+                        accessible-action-default => { root.point-at(index); root.close-list(true); }
+                        TouchArea {
+                            pointer-event(event) => {
+                                if event.kind == PointerEventKind.move { root.point-at(index); }
+                            }
+                            clicked => { root.point-at(index); root.close-list(true); }
+                        }
+                    }
+                    if root.editing && root.results.length == 0: Text {
+                        width: list.width;
+                        height: 24px;
+                        text: "No matches";
+                        font-size: 12px;
+                        color: root.palette.muted;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+                if list.height >= 24px && list.content-y < -0.5px: DropdownContinuation {
+                    x: parent.width - self.width - 2px; y: 2px;
+                    above: true;
+                    surface: root.palette.surface;
+                    ink: root.palette.text;
+                }
+                if list.height >= 24px && list.content-height + list.content-y > list.height + 0.5px: DropdownContinuation {
+                    x: parent.width - self.width - 2px; y: parent.height - self.height - 2px;
+                    surface: root.palette.surface;
+                    ink: root.palette.text;
+                }
+            }
+        }
+    }
+}

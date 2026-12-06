@@ -1,0 +1,195 @@
+import { TweeqAction, TweeqBridge, TweeqValueAction } from "bridge.slint";
+import { TweeqStyle, TweeqPalette } from "style.slint";
+
+component BooleanTrack inherits Rectangle {
+    in property <string> param-key;
+    in property <string> label;
+    in property <image> icon;
+    in property <bool> value;
+    in property <bool> selected;
+    in property <bool> light: true;
+    in property <bool> enabled: true;
+    in property <bool> is-switch;
+    private property <TweeqPalette> palette: TweeqStyle.palette(light);
+    private property <length> track-width: is-switch ? 48px : 24px;
+    private property <bool> pending;
+    private property <bool> tweaking;
+    private property <bool> initial;
+    private property <length> threshold;
+    private property <length> start-x;
+    private property <length> start-y;
+
+    min-width: track-width;
+    preferred-width: track-width + (label == "" ? 0px : 12px + caption.preferred-width);
+    min-height: 24px;
+    max-height: 24px;
+    accessible-role: checkbox;
+    accessible-label: label;
+    accessible-enabled: enabled;
+    accessible-checked: value;
+    accessible-action-default => { if enabled { toggle(); } }
+
+    function toggle() {
+        TweeqBridge.value-input({ key: param-key, action: TweeqValueAction.toggle });
+    }
+    function set-value(value: bool) {
+        TweeqBridge.value-input({ key: param-key, action: TweeqValueAction.boolean, checked: value });
+    }
+    function update-drag() {
+        let dx = touch.mouse-x - start-x;
+        set-value(Math.abs(dx) <= 3px ? !initial : dx > 0px);
+    }
+    function start-drag() {
+        wait.stop();
+        tweaking = pending && enabled && TweeqBridge.value-input({ key: param-key, action: TweeqValueAction.begin });
+        if tweaking { update-drag(); }
+    }
+    function abort() {
+        wait.stop();
+        pending = false;
+        if tweaking {
+            tweaking = false;
+            TweeqBridge.value-input({ key: param-key, action: TweeqValueAction.cancel });
+        }
+    }
+    changed enabled => { if !enabled { abort(); } }
+
+    wait := Timer { interval: 200ms; running: false; triggered => { root.start-drag(); } }
+
+    track := Rectangle {
+        x: 0px; width: root.track-width; height: 24px;
+        border-radius: root.is-switch ? 12px : 4px;
+        border-width: !root.enabled || keys.has-focus || root.selected ? 1px : 0px;
+        border-color: root.enabled ? (root.value && !root.is-switch ? root.palette.input : root.palette.accent) : root.palette.border;
+        background: !root.enabled ? (root.value && !root.is-switch ? root.palette.muted : transparent)
+            : root.value ? (touch.has-hover ? root.palette.accent-hover : root.palette.accent)
+            : touch.has-hover ? root.palette.input-hover : root.palette.input;
+        animate background { duration: 64ms; }
+
+        if root.is-switch: Rectangle {
+            x: root.value ? (root.tweaking ? 24px : 28px) : 4px;
+            y: 4px;
+            width: root.tweaking ? 20px : 16px;
+            height: 16px;
+            border-radius: 8px;
+            background: root.value && root.enabled ? #fff : root.palette.muted;
+            animate x, width, background { duration: 64ms; }
+        }
+        if !root.is-switch && root.icon.width == 0: Path {
+            x: 6px; y: 7px; width: 12px; height: 9px;
+            stroke-width: 2px;
+            stroke: root.value ? #fff : root.palette.muted;
+            opacity: root.value ? 1 : 0.3;
+            commands: "M0 4 L4 8 L12 0";
+        }
+        if !root.is-switch && root.icon.width > 0: Image {
+            x: 3px; y: 3px; width: 18px; height: 18px;
+            source: root.icon;
+            colorize: root.value ? #fff : root.palette.muted;
+            opacity: root.value ? 1 : 0.3;
+        }
+    }
+    caption := Text {
+        visible: root.label != "";
+        x: root.track-width + 12px;
+        width: max(0px, root.width - self.x);
+        height: 24px;
+        text: root.label;
+        font-family: "Geist";
+        font-size: 12px;
+        color: root.enabled ? root.palette.text : root.palette.muted;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    if tweaking && !is-switch: Rectangle {
+        x: -29px; y: 3px; width: 18px; height: 18px;
+        border-radius: 9px;
+        background: root.palette.surface;
+        border-width: 2px;
+        border-color: root.value ? root.palette.border : root.palette.accent;
+    }
+    if tweaking && !is-switch: Rectangle {
+        x: 35px; y: 3px; width: 18px; height: 18px;
+        border-radius: 9px;
+        background: root.value ? root.palette.accent : root.palette.surface;
+        border-width: 2px;
+        border-color: root.value ? root.palette.accent : root.palette.border;
+        Path {
+            x: 4px; y: 5px; width: 10px; height: 7px;
+            stroke: root.value ? #fff : root.palette.border;
+            stroke-width: 1.5px;
+            commands: "M0 3 L4 7 L10 0";
+        }
+    }
+    keys := FocusScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        x: 0px;
+        width: min(root.width, root.preferred-width);
+        height: 24px;
+        changed has-focus => { if !self.has-focus { root.abort(); } }
+        key-pressed(event) => {
+            if event.text == Key.Escape && root.pending { root.abort(); return accept; }
+            if root.pending || event.modifiers.control || event.modifiers.meta || event.modifiers.alt { return reject; }
+            let key = event.text.to-lowercase();
+            if key == " " { root.toggle(); return accept; }
+            let on = key == "t" || key == "1" || key == "y" || key == "p";
+            if on || (key == "f" || key == "0" || key == "n" || key == "m") {
+                if TweeqBridge.value-input({ key: root.param-key, action: TweeqValueAction.begin }) {
+                    root.set-value(on);
+                    TweeqBridge.value-input({ key: root.param-key, action: TweeqValueAction.finish });
+                }
+                return accept;
+            }
+            return reject;
+        }
+        touch := TouchArea {
+            enabled: root.enabled;
+            mouse-cursor: pointer;
+            pointer-event(event) => {
+                if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                    keys.focus();
+                    if event.modifiers.control || event.modifiers.meta || event.modifiers.shift {
+                        TweeqBridge.input({ key: root.param-key, action: TweeqAction.select,
+                            shift: event.modifiers.shift, control: event.modifiers.control || event.modifiers.meta });
+                        return;
+                    }
+                    root.pending = true;
+                    root.initial = root.value;
+                    root.threshold = event.touch-finger-id == 0 ? 3px : 5px;
+                    root.start-x = self.mouse-x;
+                    root.start-y = self.mouse-y;
+                    wait.start();
+                }
+                if event.kind == PointerEventKind.move && root.pending {
+                    if !root.tweaking && Math.pow((self.mouse-x - root.start-x) / root.threshold, 2)
+                        + Math.pow((self.mouse-y - root.start-y) / root.threshold, 2) >= 1 {
+                        root.start-drag();
+                    } else if root.tweaking { root.update-drag(); }
+                }
+                if event.kind == PointerEventKind.up && event.button == PointerEventButton.left && root.pending {
+                    wait.stop();
+                    root.pending = false;
+                    if root.tweaking {
+                        root.update-drag();
+                        root.tweaking = false;
+                        TweeqBridge.value-input({ key: root.param-key, action: TweeqValueAction.finish });
+                    } else if self.has-hover {
+                        if event.modifiers.control || event.modifiers.meta || event.modifiers.shift {
+                            TweeqBridge.input({ key: root.param-key, action: TweeqAction.select,
+                                shift: event.modifiers.shift, control: event.modifiers.control || event.modifiers.meta });
+                        } else { root.toggle(); }
+                    }
+                }
+                if event.kind == PointerEventKind.cancel { root.abort(); }
+            }
+        }
+    }
+}
+
+export component TweeqCheckbox inherits BooleanTrack {}
+
+export component TweeqSwitch inherits BooleanTrack {
+    is-switch: true;
+    accessible-role: switch;
+}

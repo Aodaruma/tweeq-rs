@@ -1,0 +1,123 @@
+import { TweeqStyle } from "style.slint";
+
+export component TweeqParameterGrid inherits VerticalLayout {
+    in property <length> label-width: 104px;
+    spacing: 9px;
+    @children
+}
+
+export component TweeqParameterLabel inherits Text {
+    in property <bool> light: true;
+    width: 104px;
+    height: 24px;
+    font-size: 12px;
+    color: TweeqStyle.palette(light).muted;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+export component TweeqParameterRow inherits HorizontalLayout {
+    min-height: 24px;
+    max-height: 24px;
+    spacing: 9px;
+    @children
+}
+
+export component TweeqParameterHeading inherits Rectangle {
+    in property <string> label;
+    in property <bool> light: true;
+    in property <bool> collapsible;
+    in property <bool> expanded: true;
+    callback toggled();
+    min-height: 24px;
+    max-height: 24px;
+    forward-focus: header-keys;
+    accessible-role: text;
+    accessible-label: label;
+    accessible-expandable: collapsible;
+    accessible-expanded: expanded;
+    accessible-action-default => { if collapsible { toggled(); } }
+
+    HorizontalLayout {
+        spacing: 9px;
+        header-keys := FocusScope {
+            horizontal-stretch: 1;
+            focus-on-click: false;
+            enabled: root.collapsible;
+            key-pressed(event) => {
+                if !event.repeat && (event.text == " " || event.text == Key.Return) {
+                    root.toggled();
+                    return accept;
+                }
+                return reject;
+            }
+            Text {
+                x: root.collapsible ? 16px : 0px;
+                width: max(0px, parent.width - self.x);
+                text: root.label;
+                font-family: "Geist";
+                font-size: 14px;
+                font-weight: 700;
+                vertical-alignment: center;
+                overflow: elide;
+                color: root.collapsible && !header-mouse.has-hover
+                    ? TweeqStyle.palette(root.light).muted : TweeqStyle.palette(root.light).text;
+            }
+            if root.collapsible: Path {
+                x: 3px;
+                y: 9px;
+                width: 8px; height: 6px;
+                stroke: TweeqStyle.palette(root.light).muted;
+                stroke-width: 1.5px;
+                transform-rotation: root.expanded ? 0deg : -90deg;
+                commands: "M0 0 L4 4 L8 0";
+            }
+            header-mouse := TouchArea {
+                enabled: root.collapsible;
+                mouse-cursor: pointer;
+                clicked => { header-keys.focus(); root.toggled(); }
+            }
+            if header-keys.has-focus: Rectangle {
+                border-width: 1px;
+                border-radius: 4px;
+                border-color: TweeqStyle.palette(root.light).accent;
+            }
+        }
+        @children
+    }
+}
+
+export component TweeqParameterGroup inherits VerticalLayout {
+    in property <string> label;
+    in property <string> heading-detail;
+    in property <length> label-width: 104px;
+    in property <bool> light: true;
+    in-out property <bool> expanded: true;
+    spacing: 0px;
+    TweeqParameterHeading {
+        accessible-role: button;
+        label: root.label;
+        collapsible: true;
+        expanded: root.expanded;
+        light: root.light;
+        toggled => { root.expanded = !root.expanded; }
+        if root.expanded && root.heading-detail != "": Text {
+            min-width: max(0px, root.width - root.label-width - 9px);
+            text: root.heading-detail;
+            color: TweeqStyle.palette(root.light).muted;
+            font-size: 12px;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+    Rectangle {
+        visible: root.expanded;
+        height: root.expanded ? body.preferred-height + 9px : 0px;
+        body := TweeqParameterGrid {
+            y: 9px;
+            height: self.preferred-height;
+            label-width: root.label-width;
+            @children
+        }
+    }
+}
