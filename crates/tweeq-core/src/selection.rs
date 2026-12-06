@@ -207,7 +207,7 @@ mod tests {
         assert!(!selection.remove(other_kind));
         assert_eq!(selection.as_slice(), &[source, target]);
         selection.clear();
-        assert!(selection.as_slice().is_empty());
+        assert_eq!(selection.as_slice(), []);
     }
 
     #[test]
