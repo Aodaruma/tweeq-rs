@@ -49,3 +49,70 @@ pub fn hsva_to_rgba(hsva: [f32; 4]) -> [f32; 4] {
         hsva[3].clamp(0.0, 1.0),
     ]
 }
+
+/// Applies the color pad's saturation/value change to a target's captured channel.
+///
+/// A decrease scales the target's distance from zero; an increase scales its
+/// distance from one. Finite inputs are clamped to `[0, 1]`. If any input is
+/// non-finite, `target_initial` is returned unchanged.
+#[must_use]
+pub fn apply_channel_ratio(source_initial: f32, source_current: f32, target_initial: f32) -> f32 {
+    if ![source_initial, source_current, target_initial]
+        .into_iter()
+        .all(f32::is_finite)
+    {
+        return target_initial;
+    }
+    let initial = source_initial.clamp(0.0, 1.0);
+    let current = source_current.clamp(0.0, 1.0);
+    let target = target_initial.clamp(0.0, 1.0);
+    if current < initial {
+        target * (current / initial)
+    } else if current > initial {
+        // Equivalent to scaling the distance from one, without cancellation near zero.
+        let fraction = (current - initial) / (1.0 - initial);
+        target + (1.0 - target) * fraction
+    } else {
+        target
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::apply_channel_ratio;
+
+    #[test]
+    fn color_pad_scales_the_distance_from_the_relevant_endpoint() {
+        assert!((apply_channel_ratio(0.25, 0.5, 0.5) - 2.0 / 3.0).abs() <= f32::EPSILON);
+        assert!((apply_channel_ratio(0.8, 0.4, 0.6) - 0.3).abs() <= f32::EPSILON);
+    }
+
+    #[test]
+    #[allow(clippy::float_cmp)]
+    fn color_pad_handles_endpoint_and_unchanged_sources() {
+        for initial in [0.0, 0.5, 1.0] {
+            assert_eq!(apply_channel_ratio(initial, initial, 0.25), 0.25);
+        }
+        assert_eq!(apply_channel_ratio(0.0, 0.5, 0.5), 0.75);
+        assert_eq!(apply_channel_ratio(1.0, 0.5, 0.5), 0.25);
+        assert_eq!(apply_channel_ratio(0.5, 0.0, 1.0), 0.0);
+        assert_eq!(apply_channel_ratio(0.5, 1.0, 0.0), 1.0);
+        assert_eq!(apply_channel_ratio(0.5, 0.25, 0.0), 0.0);
+        assert_eq!(apply_channel_ratio(0.5, 0.75, 1.0), 1.0);
+        assert_eq!(
+            apply_channel_ratio(0.0, f32::MIN_POSITIVE, 0.0),
+            f32::MIN_POSITIVE
+        );
+    }
+
+    #[test]
+    #[allow(clippy::float_cmp)]
+    fn color_pad_clamps_finite_and_ignores_non_finite_input() {
+        assert_eq!(apply_channel_ratio(-1.0, 0.5, 0.5), 0.75);
+        assert_eq!(apply_channel_ratio(0.5, 2.0, 0.5), 1.0);
+        assert_eq!(apply_channel_ratio(0.5, 0.25, 2.0), 0.5);
+        assert_eq!(apply_channel_ratio(f32::NAN, 0.5, 0.25), 0.25);
+        assert_eq!(apply_channel_ratio(0.5, f32::INFINITY, 0.25), 0.25);
+        assert!(apply_channel_ratio(0.25, 0.5, f32::NAN).is_nan());
+    }
+}

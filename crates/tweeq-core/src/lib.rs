@@ -23,21 +23,25 @@
 
 mod color;
 mod edit;
+mod geometry;
 mod gesture;
 mod id;
 mod selection;
+mod timecode;
 mod validation;
 mod workspace;
 
-pub use color::{hsva_to_rgba, rgba_to_hsva};
+pub use color::{apply_channel_ratio, hsva_to_rgba, rgba_to_hsva};
 pub use edit::{
     EditEvent, EditOperation, EditSessionId, EditSessions, ParamKind, ParamSnapshot, ParamValue,
 };
+pub use geometry::{SizeAxis, linked_size, translate_delta};
 pub use gesture::{GestureModifiers, GestureUpdate, TweakGesture};
 pub use id::ParamId;
-pub use selection::Selection;
+pub use selection::{OrderedSelection, Selection, SelectionRect};
+pub use timecode::{TimecodeUnit, format_timecode, parse_timecode};
 pub use validation::{NumberConstraints, NumberValidation, quantize};
-pub use workspace::{ViewTransform, nice_tick_step, seeded_unit};
+pub use workspace::{TimelineView, ViewTransform, nice_tick_step, ruler_transform, seeded_unit};
 
 /// The workspace package version.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

@@ -1,0 +1,22 @@
+[package]
+name = "tweeq-gpui-number-demo"
+version = "0.1.0-alpha.2"
+edition = "2024"
+publish = false
+license = "MIT"
+
+[features]
+kit = ["dep:gpui-kit"]
+
+[dependencies]
+gpui.workspace = true
+gpui_platform = { package = "gpui-pre-platform", version = "=0.3.15", default-features = false, features = ["runtime_shaders"] }
+gpui-kit = { version = "=0.12.0", default-features = false, features = ["gpui-pre", "component"], optional = true }
+tweeq-gpui = { path = "../tweeq-gpui" }
+
+[dev-dependencies]
+gpui = { workspace = true, features = ["test-support"] }
+
+[target.'cfg(windows)'.dependencies]
+raw-window-handle = "0.6"
+windows = { version = "0.62", features = ["Win32_UI_Input", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }

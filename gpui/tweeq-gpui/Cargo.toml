@@ -1,0 +1,25 @@
+[package]
+name = "tweeq-gpui"
+description = "Tweeq parameter-tuning widgets for GPUI on Windows"
+version = "0.1.0-alpha.2"
+edition = "2024"
+license = "MIT"
+repository = "https://github.com/Aodaruma/tweeq-rs"
+readme = "README.md"
+keywords = ["gpui", "gui", "widgets", "parameter", "creative-tools"]
+categories = ["gui"]
+publish = ["crates-io"]
+include = ["src/**", "README.md", "LICENSE", "NOTICE.md"]
+
+[dependencies]
+fastrand = "2"
+gpui.workspace = true
+tweeq-core = { path = "../../crates/tweeq-core", version = "=0.1.0-alpha.2" }
+unicode-segmentation = "1"
+
+[dev-dependencies]
+gpui = { workspace = true, features = ["test-support"] }
+
+[target.'cfg(windows)'.dependencies]
+raw-window-handle = "0.6"
+windows = { version = "0.62", features = ["Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }

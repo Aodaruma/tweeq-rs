@@ -1,0 +1,33 @@
+name: GPUI Windows
+
+on:
+  push:
+    paths:
+      - 'gpui/**'
+      - 'crates/tweeq-core/**'
+      - 'Cargo.toml'
+      - '.github/workflows/gpui.yml'
+  pull_request:
+    paths:
+      - 'gpui/**'
+      - 'crates/tweeq-core/**'
+      - 'Cargo.toml'
+      - '.github/workflows/gpui.yml'
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: gpui
+    strategy:
+      matrix:
+        features: ['', '--features kit']
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustc --version
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked ${{ matrix.features }} -- -D warnings
+      - run: cargo test --workspace --locked ${{ matrix.features }}
+      - run: cargo run --locked -p tweeq-gpui-number-demo ${{ matrix.features }} -- --headless
