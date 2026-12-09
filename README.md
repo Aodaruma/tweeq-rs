@@ -27,7 +27,7 @@ Tweeqのパラメーター調整部品をRustアプリで利用できます。eg
 Windows版は [GitHub Releases のデモ一覧](https://github.com/Aodaruma/tweeq-rs/releases?q=demo-&expanded=true)で
 最新の `demo-*` プレリリースを開き、**Assets** から対象の ZIP をダウンロードしてください。
 GitHubへのログインは不要です。ZIP を展開し、中の `.exe` を実行します。
-Slint 版は OpenGL 対応のグラフィックスドライバー、GPUI 版は Direct3D 11 を使います。
+Slint 版は OpenGL 2.0 対応のグラフィックスドライバー、GPUI 版は Direct3D 11 を使います。
 
 ## Slint のUI部品を使う
 

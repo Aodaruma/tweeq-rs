@@ -37,6 +37,18 @@ $zip = "$($stage.FullName).zip"
 Compress-Archive -Path "$stage/*" -DestinationPath $zip
 $expanded = Join-Path $env:RUNNER_TEMP "$env:DEMO_ZIP-unpacked"
 Expand-Archive -LiteralPath $zip -DestinationPath $expanded
+if ($isSlint) {
+    # Hosted Windows runners lack OpenGL 2.0. Use app-local Mesa only for the smoke test.
+    $mesa = Join-Path $env:RUNNER_TEMP 'mesa.7z'
+    curl.exe --fail --silent --show-error --location --retry 3 --output $mesa `
+        'https://github.com/pal1000/mesa-dist-win/releases/download/26.3.1/mesa3d-26.3.1-release-msvc.7z'
+    if ((Get-FileHash -Algorithm SHA256 $mesa).Hash -ne '64E84CF13D67DD354640BF443ED0445E6A83AFD06A5729F0750B3744D633B3F1') {
+        throw 'Mesa archive SHA-256 mismatch'
+    }
+    tar.exe -xf $mesa -C $env:RUNNER_TEMP x64/opengl32.dll x64/libgallium_wgl.dll
+    Copy-Item "$env:RUNNER_TEMP/x64/opengl32.dll", "$env:RUNNER_TEMP/x64/libgallium_wgl.dll" $expanded
+    $env:GALLIUM_DRIVER = 'llvmpipe'
+}
 $app = Join-Path $expanded $exe
 $stdout = Join-Path $env:RUNNER_TEMP 'demo-stdout.txt'
 $stderr = Join-Path $env:RUNNER_TEMP 'demo-stderr.txt'
