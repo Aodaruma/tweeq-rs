@@ -3,7 +3,7 @@
 <img src="./assets/logo.svg" width="200" alt="Tweeq logo" />
 <h1>Tweeq for Rust</h1>
 
-<a href="https://aodaruma.github.io/tweeq-rs/">egui Web Gallery</a> ⌇ <a href="https://aodaruma.github.io/tweeq-rs/slint/">Legacy Slint Web Demo</a> ⌇ <a href="https://aodaruma.github.io/tweeq-rs/api/">API Documentation</a> ⌇ <a href="https://github.com/sponsors/baku89">Become a Sponsor</a>
+<a href="https://aodaruma.github.io/tweeq-rs/">egui Web Gallery</a> ⌇ <a href="https://aodaruma.github.io/tweeq-rs/slint/">Slint Web Gallery</a> ⌇ <a href="https://aodaruma.github.io/tweeq-rs/api/">API Documentation</a> ⌇ <a href="https://github.com/sponsors/baku89">Become a Sponsor</a>
 
 </div>
 
@@ -22,7 +22,7 @@ and multi-selection.
 ## Try Tweeq
 
 - **egui:** Try the [web gallery](https://aodaruma.github.io/tweeq-rs/) in your browser.
-- **Slint:** Try Number, Angle, and Color in the [legacy web demo](https://aodaruma.github.io/tweeq-rs/slint/). For the expanded gallery on Windows x64, download `tweeq-slint-windows-x64.zip`.
+- **Slint:** Try the [web gallery](https://aodaruma.github.io/tweeq-rs/slint/) in your browser, or download `tweeq-slint-windows-x64.zip` for Windows x64.
 - **GPUI:** Download `tweeq-gpui-windows-x64.zip` to try the standard gallery on Windows x64.
 
 Open the latest `demo-*` pre-release in the [GitHub Releases demo list](https://github.com/Aodaruma/tweeq-rs/releases?q=demo-&expanded=true).
@@ -154,10 +154,9 @@ to the demo. Native and WASM builds expose the same widget API.
 
 ## Slint gallery
 
-The Windows release and a locally built web gallery both include inputs such
-as Number, Angle, and Color, plus examples of panes, modal dialogs, Timeline,
-and a zoomable user interface (ZUI). Enable **Pointer lock** to lock the
-pointer during relative drags.
+The Windows and web galleries both include inputs such as Number, Angle, and
+Color, plus examples of panes, modal dialogs, Timeline, and a zoomable user
+interface (ZUI). Enable **Pointer lock** to lock the pointer during relative drags.
 
 Click a color swatch to open its picker. Ctrl-click or Shift-click to select
 multiple colors, then drag a selected swatch to apply the same adjustment
