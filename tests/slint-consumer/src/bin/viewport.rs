@@ -1,7 +1,7 @@
 use std::{cell::RefCell, rc::Rc};
 
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
-use tweeq_slint::{RulerLayout, RulerTick, TimelineViewport, tab_neighbor};
+use tweeq_slint_editor::{RulerLayout, RulerTick, TimelineViewport, tab_neighbor};
 
 include!(concat!(env!("OUT_DIR"), "/viewport.rs"));
 

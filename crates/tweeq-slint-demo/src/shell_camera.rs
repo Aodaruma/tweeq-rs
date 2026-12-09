@@ -1,4 +1,4 @@
-use tweeq_slint::{ViewTransform, zui_motion};
+use tweeq_slint_editor::{ViewTransform, zui_motion};
 
 use super::{TweeqZuiMotion, TweeqZuiTransform};
 
@@ -33,7 +33,7 @@ pub mod touch {
     #[cfg(windows)]
     use slint::winit_030 as backend;
     use slint::{ComponentHandle, Timer, TimerMode, Window, platform};
-    use tweeq_slint::{ZuiTouchEffect, ZuiTouchGate};
+    use tweeq_slint_editor::{ZuiTouchEffect, ZuiTouchGate};
 
     use backend::{
         CustomApplicationHandler, EventResult,

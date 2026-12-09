@@ -1,5 +1,5 @@
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
-use tweeq_slint::{command_indices, remember_command};
+use tweeq_slint_editor::{command_indices, remember_command};
 
 include!(concat!(env!("OUT_DIR"), "/app-tools.rs"));
 

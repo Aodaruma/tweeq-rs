@@ -1,6 +1,6 @@
 use std::cell::Cell;
 
-use tweeq_slint::{GestureModifiers, ParamId};
+use tweeq_slint_editor::{GestureModifiers, ParamId};
 
 use super::Gallery;
 

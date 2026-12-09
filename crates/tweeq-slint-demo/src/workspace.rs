@@ -7,7 +7,7 @@ use std::{
 };
 
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
-use tweeq_slint::{RulerLayout, RulerMark, RulerTick, TimelineViewport, tab_neighbor};
+use tweeq_slint_editor::{RulerLayout, RulerMark, RulerTick, TimelineViewport, tab_neighbor};
 
 use crate::{Gallery, GalleryTimelineDisplay, GalleryWorkspace, TweeqRulerMark};
 

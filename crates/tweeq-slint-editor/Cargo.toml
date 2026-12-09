@@ -1,0 +1,18 @@
+[package]
+name = "tweeq-slint-editor"
+description = "Rust editing bridge for Tweeq Slint controls"
+version = "0.2.0-alpha.1"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+publish = ["crates-io"]
+include = ["src/**", "LICENSE", "NOTICE.md", "README.md"]
+
+[dependencies]
+tweeq-core.workspace = true
+
+[lints]
+workspace = true

@@ -1,7 +1,7 @@
 use std::{cell::RefCell, rc::Rc};
 
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
-use tweeq_slint::{
+use tweeq_slint_editor::{
     ComplexField, ComplexInput, EditOperation, Editor, ModalFormChange, ModalFormEdit, ParamId,
     ParamValue, tab_neighbor,
 };

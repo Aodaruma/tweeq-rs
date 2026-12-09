@@ -1,5 +1,9 @@
 # Slint対応とtweeq-rsへの移行方針
 
+> 初版の設計記録です。以下のクレート名は既刊 `0.1.0-alpha.2` の構成を指します。
+> 現在のソースでは [UI配布が `tweeq-slint`](../crates/tweeq-slint/README.md)、
+> [Rust編集が `tweeq-slint-editor`](../crates/tweeq-slint-editor/README.md) です。
+
 - 調査日: 2026-11-06
 - 状態: 実装計画を確定
 - Rustコードの基準: `96a02c4ddf09355756494093d8f306c144eb6159`（着手時のmain）

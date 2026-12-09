@@ -10,10 +10,10 @@ on:
         options:
           - tweeq-core
           - tweeq-egui
-          - tweeq-slint-build
           - tweeq-slint
+          - tweeq-slint-editor
       version:
-        description: Confirm the exact workspace version
+        description: Confirm the exact crate version
         required: true
         type: string
       dry_run_only:
@@ -27,7 +27,9 @@ permissions:
 
 jobs:
   verify:
-    if: inputs.version == '0.1.0-alpha.2'
+    if: >-
+      ((inputs.crate == 'tweeq-slint' || inputs.crate == 'tweeq-slint-editor') && inputs.version == '0.2.0-alpha.1') ||
+      ((inputs.crate == 'tweeq-core' || inputs.crate == 'tweeq-egui') && inputs.version == '0.1.0-alpha.2')
     runs-on: ubuntu-latest
     env:
       CRATE: ${{ inputs.crate }}
@@ -41,7 +43,7 @@ jobs:
       - run: cargo clippy -p tweeq-core -p tweeq-egui -p tweeq-demo --all-targets --all-features --locked -- -D warnings
       - run: cargo test -p tweeq-core -p tweeq-egui -p tweeq-demo --all-features --locked
       - run: cargo check -p tweeq-core -p tweeq-egui -p tweeq-demo --all-features --locked --target wasm32-unknown-unknown
-      - run: cargo test -p tweeq-slint -p tweeq-slint-build --locked
+      - run: cargo test -p tweeq-slint -p tweeq-slint-editor --locked
       - name: Verify crate package contents
         run: cargo package -p "$CRATE" --list --locked
 

@@ -1,5 +1,5 @@
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
-use tweeq_slint::{command_indices, remember_command};
+use tweeq_slint_editor::{command_indices, remember_command};
 
 use super::{Gallery, GalleryAppTools, ShellCamera, TweeqBridge, shell_camera};
 

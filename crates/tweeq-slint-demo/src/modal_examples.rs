@@ -1,5 +1,5 @@
 use slint::SharedString;
-use tweeq_slint::{ComplexField, ComplexInput, ModalFormEdit};
+use tweeq_slint_editor::{ComplexField, ComplexInput, ModalFormEdit};
 
 use crate::{extra_inputs::Row, *};
 

@@ -4635,14 +4635,7 @@ dependencies = [
 
 [[package]]
 name = "tweeq-slint"
-version = "0.1.0-alpha.2"
-dependencies = [
- "tweeq-core",
-]
-
-[[package]]
-name = "tweeq-slint-build"
-version = "0.1.0-alpha.2"
+version = "0.2.0-alpha.1"
 
 [[package]]
 name = "tweeq-slint-demo"
@@ -4653,10 +4646,17 @@ dependencies = [
  "slint",
  "slint-build",
  "tweeq-slint",
- "tweeq-slint-build",
+ "tweeq-slint-editor",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
+]
+
+[[package]]
+name = "tweeq-slint-editor"
+version = "0.2.0-alpha.1"
+dependencies = [
+ "tweeq-core",
 ]
 
 [[package]]

@@ -8,7 +8,7 @@ publish = false
 [workspace]
 
 [dependencies]
-tweeq-slint = { path = "packages/tweeq-slint-0.1.0-alpha.2" }
+tweeq-slint-editor = { path = "packages/tweeq-slint-editor-0.2.0-alpha.1" }
 slint = { version = "=1.18.1", default-features = false, features = ["compat-1-18", "backend-winit", "renderer-femtovg"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
@@ -20,5 +20,5 @@ web-sys = { version = "0.3", features = ["Document", "Element", "EventTarget", "
 slint = { version = "=1.18.1", default-features = false, features = ["unstable-winit-030"] }
 
 [build-dependencies]
-tweeq-slint-build = { path = "packages/tweeq-slint-build-0.1.0-alpha.2" }
+tweeq-slint = { path = "packages/tweeq-slint-0.2.0-alpha.1" }
 slint-build = "=1.18.1"

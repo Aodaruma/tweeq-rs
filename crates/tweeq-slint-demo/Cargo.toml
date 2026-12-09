@@ -13,7 +13,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 slint.workspace = true
-tweeq-slint.workspace = true
+tweeq-slint-editor.workspace = true
 
 [target.'cfg(target_os = "windows")'.dependencies]
 slint = { workspace = true, features = ["unstable-winit-030"] }
@@ -27,7 +27,7 @@ web-sys = { version = "0.3", features = ["Document", "DomRect", "Element", "Even
 
 [build-dependencies]
 slint-build.workspace = true
-tweeq-slint-build.workspace = true
+tweeq-slint.workspace = true
 
 [lints.rust]
 # Slint's generated vtable macros locally allow their own unsafe code.

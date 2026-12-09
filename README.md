@@ -18,7 +18,38 @@
 Tweeqのパラメーター調整部品をRustアプリで利用できます。eguiとSlintのUIが
 ジェスチャー計算と編集イベントを共有し、取消・Undo・複数選択の操作を提供します。
 
-> `0.1.0-alpha.1` is an API preview. The public API and visual details may
+## Slint のUI部品を使う
+
+`.slint` から `@tweeq` を使うには、UI配布クレート `tweeq-slint` をビルド依存に
+追加します。以下は `0.2.0-alpha.1` と Slint 1.18.1 の例です。
+
+```toml
+[build-dependencies]
+tweeq-slint = "=0.2.0-alpha.1"
+slint-build = "=1.18.1"
+```
+
+```rust
+// build.rs
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").expect("Cargo sets OUT_DIR"));
+    let entry = tweeq_slint::export_ui(&out.join("tweeq-ui"))?;
+    let config = slint_build::CompilerConfiguration::new()
+        .with_library_paths(std::collections::HashMap::from([("tweeq".into(), entry)]));
+    slint_build::compile_with_config("ui/app.slint", config)?;
+    Ok(())
+}
+```
+
+`ui/app.slint` では `import { TweeqNumber } from "@tweeq";` と書けます。
+Rustの `Editor` などを使う場合は、`tweeq-slint-editor = "=0.2.0-alpha.1"` を通常依存に追加します。
+[Slint の組み込み手順](crates/tweeq-slint/README.md)を参照してください。
+
+> 既刊 `0.1.0-alpha.2` から移行する場合、旧名は
+> UI配布が [`tweeq-slint-build`](https://crates.io/crates/tweeq-slint-build/0.1.0-alpha.2)、
+> Rust編集が [`tweeq-slint`](https://crates.io/crates/tweeq-slint/0.1.0-alpha.2) です。
+
+> `tweeq-egui 0.1.0-alpha.1` is an API preview. The public API and visual details may
 > change before `0.1.0`.
 
 ## Install
@@ -71,8 +102,8 @@ the same public API.
 | [`tweeq-core`](https://crates.io/crates/tweeq-core) | Renderer-independent IDs, edit sessions, selection, gestures, validation, and transforms | crates.io |
 | [`tweeq-egui`](https://crates.io/crates/tweeq-egui) | egui widgets, theme, overlays, pointer policy, and adapters | crates.io |
 | `tweeq-demo` | Native/WASM interactive component gallery | Repository only |
-| [`tweeq-slint`](crates/tweeq-slint/README.md) | Slintの編集処理とRust API | [crates.io](https://crates.io/crates/tweeq-slint) |
-| [`tweeq-slint-build`](crates/tweeq-slint-build/README.md) | アプリが読み込むSlint部品のソース | [crates.io](https://crates.io/crates/tweeq-slint-build) |
+| [`tweeq-slint`](crates/tweeq-slint/README.md) | アプリが読み込む `@tweeq` のSlint部品 | [crates.io](https://crates.io/crates/tweeq-slint/0.2.0-alpha.1) |
+| [`tweeq-slint-editor`](crates/tweeq-slint-editor/README.md) | Slintの編集処理とRust API | [crates.io](https://crates.io/crates/tweeq-slint-editor/0.2.0-alpha.1) |
 | `tweeq-slint-demo` | Windows・WebのSlintギャラリー | デモ |
 
 The library crate depends only on `egui` and `tweeq-core`; `eframe` is confined
@@ -80,8 +111,8 @@ to the demo. Native and WASM builds expose the same widget API.
 
 ## Slint α版
 
-`tweeq-slint` と `tweeq-slint-build` の `0.1.0-alpha.2` は Rust 1.92／Slint 1.18.1
-で組み込めます。[組み込み手順](crates/tweeq-slint/README.md)を参照してください。
+Rust 1.92／Slint 1.18.1 で組み込めます。
+[組み込み手順](crates/tweeq-slint/README.md)を参照してください。
 WindowsとWebのギャラリーでは、Number・Angle・Colorなどの入力部品と、
 ペイン・モーダル・Timeline・ZUIの作例を試せます。ギャラリーの
 「Pointer lock」を有効にすると、相対操作でポインターをロックできます。

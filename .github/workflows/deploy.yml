@@ -40,7 +40,7 @@ jobs:
       - name: Build API documentation
         env:
           RUSTDOCFLAGS: -D warnings
-        run: cargo doc -p tweeq-core -p tweeq-egui -p tweeq-slint -p tweeq-slint-build --no-deps --locked
+        run: cargo doc -p tweeq-core -p tweeq-egui -p tweeq-slint -p tweeq-slint-editor --no-deps --locked
       - name: Add API documentation to the site
         run: |
           mkdir -p site/api

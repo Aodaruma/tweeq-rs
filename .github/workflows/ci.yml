@@ -59,8 +59,8 @@ jobs:
         with:
           components: clippy
           targets: wasm32-unknown-unknown
-      - run: cargo clippy -p tweeq-slint -p tweeq-slint-build -p tweeq-slint-demo --all-targets --locked -- -D warnings
-      - run: cargo test -p tweeq-slint -p tweeq-slint-build --locked
+      - run: cargo clippy -p tweeq-slint -p tweeq-slint-editor -p tweeq-slint-demo --all-targets --locked -- -D warnings
+      - run: cargo test -p tweeq-slint -p tweeq-slint-editor --locked
       - run: cargo check -p tweeq-slint-demo --target wasm32-unknown-unknown --locked
       - run: ./scripts/check-slint-consumer.ps1
 

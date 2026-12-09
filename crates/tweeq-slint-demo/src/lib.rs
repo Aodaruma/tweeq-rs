@@ -6,7 +6,7 @@ use std::{
 };
 
 use slint::{Color, ComponentHandle, Model, ModelRc, VecModel};
-use tweeq_slint::{
+use tweeq_slint_editor::{
     ColorChannel, ColorMode, EditEvent, EditOperation, Editor, GestureModifiers, NumberConstraints,
     NumberOptions, ParamId, ParamSnapshot, ParamValue, ScrubStart, SelectionRect, SlintEditEvent,
     TimecodeFormat, TimecodeUnit, fuzzy_option_indices, hsva_to_rgba,
@@ -598,7 +598,7 @@ impl State {
             .expect("registered color");
         let [red, green, blue, alpha] = view.rgba;
         let [hue, saturation, value, _] = view.hsva;
-        let [hue_r, hue_g, hue_b, _] = tweeq_slint::hsva_to_rgba([hue, 1.0, 1.0, 1.0]);
+        let [hue_r, hue_g, hue_b, _] = tweeq_slint_editor::hsva_to_rgba([hue, 1.0, 1.0, 1.0]);
         TweeqColorView {
             key: id.to_string().into(),
             rgba: Color::from_argb_f32(alpha, red, green, blue),
@@ -1222,7 +1222,7 @@ mod tests {
             for (id, saturation) in [(a, 0.25), (b, 0.5)] {
                 state.editor.set_snapshot(&ParamSnapshot {
                     id,
-                    value: ParamValue::Color(tweeq_slint::hsva_to_rgba([
+                    value: ParamValue::Color(tweeq_slint_editor::hsva_to_rgba([
                         0.0, saturation, 1.0, 1.0,
                     ])),
                 });

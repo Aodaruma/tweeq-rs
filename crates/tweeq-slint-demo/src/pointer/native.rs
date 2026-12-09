@@ -163,7 +163,7 @@ mod tests {
     use slint::winit_030::winit::{
         event_loop::EventLoop, platform::windows::EventLoopBuilderExtWindows,
     };
-    use tweeq_slint::ParamId;
+    use tweeq_slint_editor::ParamId;
 
     use crate::{TweeqAction, TweeqColorMode, TweeqInput, connect};
 

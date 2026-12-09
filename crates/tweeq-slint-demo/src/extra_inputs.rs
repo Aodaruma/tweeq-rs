@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use slint::SharedString;
 
 use super::*;
-use tweeq_slint::{ComplexField, ComplexInput};
+use tweeq_slint_editor::{ComplexField, ComplexInput};
 
 pub(super) const SHUFFLE: ParamId = ParamId::from_u64(32);
 pub(super) const NUMERIC_SHUFFLE: ParamId = ParamId::from_u64(113);

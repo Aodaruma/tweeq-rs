@@ -1,7 +1,7 @@
 use std::{cell::RefCell, rc::Rc};
 
 use slint::{Color, ComponentHandle, Model, ModelRc, VecModel};
-use tweeq_slint::{
+use tweeq_slint_editor::{
     ColorChannel, ColorMode, ComplexField, ComplexInput, EditOperation, Editor, GestureModifiers,
     NumberConstraints, NumberOptions, ParamId, ParamValue, ScrubStart, TimecodeFormat,
     TimecodeUnit, fuzzy_option_indices,
@@ -222,7 +222,7 @@ fn refresh(window: &Consumer, state: &Editor) {
     let color = state.color_view(COLOR).expect("registered color");
     let [red, green, blue, alpha] = color.rgba;
     let [hue, saturation, value, _] = color.hsva;
-    let [r, g, b, _] = tweeq_slint::hsva_to_rgba([hue, 1.0, 1.0, 1.0]);
+    let [r, g, b, _] = tweeq_slint_editor::hsva_to_rgba([hue, 1.0, 1.0, 1.0]);
     window.set_color_model(TweeqColorView {
         key: "color".into(),
         rgba: Color::from_argb_f32(alpha, red, green, blue),
@@ -673,7 +673,7 @@ fn smoke(window: Consumer, editor: Rc<RefCell<Editor>>) -> Result<(), slint::Pla
         LogicalPosition,
         platform::{Key, PointerEventButton, WindowEvent},
     };
-    use tweeq_slint::EditEvent;
+    use tweeq_slint_editor::EditEvent;
 
     window.show()?;
     let weak = window.as_weak();
