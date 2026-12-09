@@ -3,7 +3,7 @@
 <img src="./assets/logo.svg" width="200" alt="Tweeq logo" />
 <h1>Tweeq for Rust</h1>
 
-<a href="https://aodaruma.github.io/tweeq-rs/">eguiギャラリー</a> ⌇ <a href="https://aodaruma.github.io/tweeq-rs/slint/">Slint旧Webデモ</a> ⌇ <a href="https://aodaruma.github.io/tweeq-rs/api/">APIドキュメント</a> ⌇ <a href="https://github.com/sponsors/baku89">Become a Sponsor</a>
+<a href="https://aodaruma.github.io/tweeq-rs/">egui Web Gallery</a> ⌇ <a href="https://aodaruma.github.io/tweeq-rs/slint/">Legacy Slint Web Demo</a> ⌇ <a href="https://aodaruma.github.io/tweeq-rs/api/">API Documentation</a> ⌇ <a href="https://github.com/sponsors/baku89">Become a Sponsor</a>
 
 </div>
 
@@ -15,24 +15,28 @@
 > [!NOTE]
 > For a live demo of [the UIST paper](https://dl.acm.org/doi/10.1145/3746059.3747723), see [the original Tweeq paper page](https://baku89.github.io/tweeq/uist2025.html).
 
-Tweeqのパラメーター調整部品をRustアプリで利用できます。eguiとSlintのUIが
-ジェスチャー計算と編集イベントを共有し、取消・Undo・複数選択の操作を提供します。
+Tweeq brings parameter-tuning widgets to Rust applications. The egui and Slint
+ports share gesture logic and edit events, with support for cancellation, undo,
+and multi-selection.
 
 ## Try Tweeq
 
-- **egui**：[Webギャラリー](https://aodaruma.github.io/tweeq-rs/)をブラウザーで試せます。
-- **Slint**：[Webの旧デモ](https://aodaruma.github.io/tweeq-rs/slint/)では Number・Angle・Color を試せます。拡張ギャラリーは Windows x64 用の `tweeq-slint-windows-x64.zip` をお使いください。
-- **GPUI**：Windows x64 用の `tweeq-gpui-windows-x64.zip` で通常版ギャラリーを試せます。
+- **egui:** Try the [web gallery](https://aodaruma.github.io/tweeq-rs/) in your browser.
+- **Slint:** Try Number, Angle, and Color in the [legacy web demo](https://aodaruma.github.io/tweeq-rs/slint/). For the expanded gallery on Windows x64, download `tweeq-slint-windows-x64.zip`.
+- **GPUI:** Download `tweeq-gpui-windows-x64.zip` to try the standard gallery on Windows x64.
 
-Windows版は [GitHub Releases のデモ一覧](https://github.com/Aodaruma/tweeq-rs/releases?q=demo-&expanded=true)で
-最新の `demo-*` プレリリースを開き、**Assets** から対象の ZIP をダウンロードしてください。
-GitHubへのログインは不要です。ZIP を展開し、中の `.exe` を実行します。
-Slint 版は OpenGL 2.0 対応のグラフィックスドライバー、GPUI 版は Direct3D 11 を使います。
+Open the latest `demo-*` pre-release in the [GitHub Releases demo list](https://github.com/Aodaruma/tweeq-rs/releases?q=demo-&expanded=true).
+Download the ZIP from **Assets**, extract it, and run the included `.exe`. No
+GitHub account is needed. The Slint gallery requires a driver that supports
+OpenGL 2.0; the GPUI gallery uses Direct3D 11.
 
-## Slint のUI部品を使う
+<a name="slint-&#x306E;ui&#x90E8;&#x54C1;&#x3092;&#x4F7F;&#x3046;"></a>
 
-`.slint` から `@tweeq` を使うには、UI配布クレート `tweeq-slint` をビルド依存に
-追加します。以下は `0.2.0-alpha.1` と Slint 1.18.1 の例です。
+## Slint integration
+
+To use `@tweeq` in `.slint` files, add the `tweeq-slint` UI crate as a build
+dependency. This example uses `0.2.0-alpha.1` with Slint 1.18.1 and requires
+Rust 1.92 or later.
 
 ```toml
 [build-dependencies]
@@ -52,18 +56,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-`ui/app.slint` では `import { TweeqNumber } from "@tweeq";` と書けます。
-Rustの `Editor` などを使う場合は、`tweeq-slint-editor = "=0.2.0-alpha.1"` を通常依存に追加します。
-[Slint の組み込み手順](crates/tweeq-slint/README.md)を参照してください。
+In `ui/app.slint`, write `import { TweeqNumber } from "@tweeq";`. To use the
+Rust `Editor` and related APIs, add `tweeq-slint-editor = "=0.2.0-alpha.1"` as
+a regular dependency. See the [Slint integration guide](crates/tweeq-slint/README.md)
+and the [example app that builds against the published crates](tests/slint-consumer).
 
-> 既刊 `0.1.0-alpha.2` から移行する場合、旧名は
-> UI配布が [`tweeq-slint-build`](https://crates.io/crates/tweeq-slint-build/0.1.0-alpha.2)、
-> Rust編集が [`tweeq-slint`](https://crates.io/crates/tweeq-slint/0.1.0-alpha.2) です。
+> If you are upgrading from `0.1.0-alpha.2`, the UI crate was named
+> [`tweeq-slint-build`](https://crates.io/crates/tweeq-slint-build/0.1.0-alpha.2),
+> and the Rust editing crate was named
+> [`tweeq-slint`](https://crates.io/crates/tweeq-slint/0.1.0-alpha.2).
+
+## Install
 
 > `tweeq-egui 0.1.0-alpha.1` is an API preview. The public API and visual details may
 > change before `0.1.0`.
-
-## Install
 
 ```sh
 cargo add tweeq-egui@0.1.0-alpha.1
@@ -90,17 +96,43 @@ The host application drains typed `Begin`, `Update`, `Commit`, and `Cancel`
 events from `TweeqContext`. This keeps model mutation and undo ownership outside
 the widgets.
 
+## GPUI integration
+
+[`tweeq-gpui 0.1.0-alpha.2`](https://crates.io/crates/tweeq-gpui/0.1.0-alpha.2)
+provides Tweeq widgets and workspace components for Windows x64 (MSVC).
+
+```sh
+cargo add tweeq-gpui@0.1.0-alpha.2
+```
+
+If your app uses GPUI types directly, use the matching `gpui-pre` 0.3.15
+dependency. The separate `gpui/` workspace pins Rust 1.100.1; a minimum
+supported Rust version for the crate has not been established. Source builds
+require the Visual Studio C++ Build Tools, Windows SDK, and CMake.
+
+GPUI Kit is an optional integration for the gallery. To run the standard or
+Kit gallery from source:
+
+```powershell
+cd gpui
+cargo run --locked -p tweeq-gpui-number-demo
+cargo run --locked -p tweeq-gpui-number-demo --features kit
+```
+
+See the [GPUI gallery and integration guide](gpui/README.md) for examples.
+
 ## Demo and documentation
 
-- Run the native component gallery: `cargo run -p tweeq-demo`
-- Run the web gallery: `cd crates/tweeq-demo && trunk serve index.html --open`
-- [SlintのWindowsデモと利用方法](crates/tweeq-slint-demo/README.md)
+- Run the native egui gallery: `cargo run -p tweeq-demo`
+- Run the egui web gallery: `cd crates/tweeq-demo && trunk serve index.html --open`
+- [Run the Slint gallery on Windows or in a local browser](crates/tweeq-slint-demo/README.md)
+- [Windows demo build workflow](https://github.com/Aodaruma/tweeq-rs/actions/workflows/demo.yml)
 - [API documentation](https://docs.rs/tweeq-egui)
 - [Architecture and port records](docs/rust-port/README.md)
-- [Slint対応とtweeq-rsへの移行方針](docs/slint-support-plan.md)
+- [Slint support and the transition to tweeq-rs](docs/slint-support-plan.md)
 - [Research and design background](docs/research.md)
 
-The gallery contains every implemented control and keeps its configuration
+The egui gallery contains every implemented control and keeps its configuration
 inside the component canvas so native and WASM behavior can be compared with
 the same public API.
 
@@ -111,35 +143,37 @@ the same public API.
 | [`tweeq-core`](https://crates.io/crates/tweeq-core) | Renderer-independent IDs, edit sessions, selection, gestures, validation, and transforms | crates.io |
 | [`tweeq-egui`](https://crates.io/crates/tweeq-egui) | egui widgets, theme, overlays, pointer policy, and adapters | crates.io |
 | `tweeq-demo` | Native/WASM interactive component gallery | Repository only |
-| [`tweeq-slint`](crates/tweeq-slint/README.md) | アプリが読み込む `@tweeq` のSlint部品 | [crates.io](https://crates.io/crates/tweeq-slint/0.2.0-alpha.1) |
-| [`tweeq-slint-editor`](crates/tweeq-slint-editor/README.md) | Slintの編集処理とRust API | [crates.io](https://crates.io/crates/tweeq-slint-editor/0.2.0-alpha.1) |
-| `tweeq-slint-demo` | Windows・WebのSlintギャラリー | デモ |
+| [`tweeq-slint`](crates/tweeq-slint/README.md) | Slint widgets imported through `@tweeq` | [crates.io](https://crates.io/crates/tweeq-slint/0.2.0-alpha.1) |
+| [`tweeq-slint-editor`](crates/tweeq-slint-editor/README.md) | Slint editing logic and Rust API | [crates.io](https://crates.io/crates/tweeq-slint-editor/0.2.0-alpha.1) |
+| `tweeq-slint-demo` | Slint gallery for Windows and the web | Demo |
 
-The library crate depends only on `egui` and `tweeq-core`; `eframe` is confined
+The `tweeq-egui` library depends only on `egui` and `tweeq-core`; `eframe` is confined
 to the demo. Native and WASM builds expose the same widget API.
 
-## Slint α版
+<a name="slint-&#x03B1;&#x7248;"></a>
 
-Rust 1.92／Slint 1.18.1 で組み込めます。
-[組み込み手順](crates/tweeq-slint/README.md)を参照してください。
-Windows版またはローカルでビルドしたWeb版では、Number・Angle・Colorなどの入力部品と、
-ペイン・モーダル・Timeline・ZUIの作例を試せます。ギャラリーの
-「Pointer lock」を有効にすると、相対操作でポインターをロックできます。
+## Slint gallery
 
-色見本をクリックするとピッカーが開きます。CtrlまたはShiftを押しながらクリックして
-複数の色を選び、選択した色見本をドラッグすると、各色の開始値に同じ変化量を適用します。
-ドラッグ中は次のキーで調整先を切り替えられます。
+The Windows release and a locally built web gallery both include inputs such
+as Number, Angle, and Color, plus examples of panes, modal dialogs, Timeline,
+and a zoomable user interface (ZUI). Enable **Pointer lock** to lock the
+pointer during relative drags.
 
-| キー | 調整先 |
+Click a color swatch to open its picker. Ctrl-click or Shift-click to select
+multiple colors, then drag a selected swatch to apply the same adjustment
+relative to each color's starting value. Use these keys during the drag to
+switch channels:
+
+| Keys | Channels |
 |---|---|
-| なし | 横で彩度、縦で明度 |
-| H、F、Shift | 色相 |
-| S、V | 彩度、明度 |
-| R、G、B | 赤、緑、青 |
-| A、Alt | 不透明度 |
+| None | Horizontal: saturation; vertical: value |
+| H, F, or Shift | Hue |
+| S or V | Saturation or value, respectively |
+| R, G, or B | Red, green, or blue, respectively |
+| A or Alt | Opacity |
 
-Escで取り消せます。確定した複数色の変更はUndoでまとめて戻せます。
-外部アプリへの組み込みは[パッケージからビルドする利用例](tests/slint-consumer)を参照してください。
+Press Esc to cancel. Once committed, an edit to multiple colors can be undone
+in one step.
 
 ## egui alpha compatibility
 
@@ -167,4 +201,6 @@ the [UIST 2025 paper](https://doi.org/10.1145/3746059.3747723).
 
 ## License
 
-MIT. See [`LICENSE`](LICENSE) and [`NOTICE.md`](NOTICE.md).
+MIT. See [`LICENSE`](LICENSE) and [`NOTICE.md`](NOTICE.md). The Geist and Geist
+Mono fonts bundled with the Slint widgets are distributed under the
+[SIL Open Font License 1.1](crates/tweeq-slint/ui/Geist-OFL.txt).
