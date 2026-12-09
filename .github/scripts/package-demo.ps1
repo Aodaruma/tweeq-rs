@@ -68,19 +68,27 @@ try {
         do {
             Start-Sleep -Milliseconds 250
             $process.Refresh()
-        } until ($process.HasExited -or $process.MainWindowHandle -ne 0 -or (Get-Date) -ge $deadline)
-        if ($process.HasExited -or $process.MainWindowHandle -eq 0) { throw 'Slint did not open a window' }
-        Start-Sleep -Seconds 2
-        if (!$process.CloseMainWindow()) { throw 'Slint did not stay open for the smoke test' }
-    }
-    if (!$process.WaitForExit(30000)) { throw 'Demo did not exit in time' }
-    if ($process.ExitCode -ne 0) { throw "Demo exited with code $($process.ExitCode)" }
-    if (!$isSlint -and !(Select-String -Path $stdout -SimpleMatch -Quiet 'GPUI initialized without a window')) {
-        throw 'GPUI headless initialization message was missing'
+        } until ($process.HasExited -or $process.MainWindowTitle -eq 'Tweeq for Slint' -or (Get-Date) -ge $deadline)
+        if ($process.HasExited -or $process.MainWindowTitle -ne 'Tweeq for Slint') { throw 'Slint did not open its gallery' }
+        Start-Sleep -Seconds 5
+        $process.Refresh()
+        if ($process.HasExited -or $process.MainWindowTitle -ne 'Tweeq for Slint' -or !$process.Responding) {
+            throw 'Slint gallery did not stay open and responsive'
+        }
+        Write-Host 'Tweeq for Slint opened a responsive gallery window'
+    } else {
+        if (!$process.WaitForExit(30000)) { throw 'GPUI headless demo did not exit in time' }
+        if ($process.ExitCode -ne 0) { throw "GPUI headless demo exited with code $($process.ExitCode)" }
+        if (!(Select-String -Path $stdout -SimpleMatch -Quiet 'GPUI initialized without a window')) {
+            throw 'GPUI headless initialization message was missing'
+        }
     }
     Write-Host "$exe passed the smoke test from the extracted ZIP"
     Get-FileHash -Algorithm SHA256 $zip | Format-List
 } finally {
-    if (!$process.HasExited) { $process.Kill() }
+    if (!$process.HasExited) {
+        $process.Kill()
+        $process.WaitForExit()
+    }
     Get-Content $stdout, $stderr
 }
