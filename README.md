@@ -19,6 +19,18 @@ Tweeq brings parameter-tuning widgets to Rust applications. The egui and Slint
 ports share gesture logic and edit events, with support for cancellation, undo,
 and multi-selection.
 
+## Table of contents
+
+- [Try Tweeq](#try-tweeq)
+- [Installation](#installation)
+- [Project Setup](#project-setup)
+- [Run demos from source](#run-demos-from-source)
+- [Workspace](#workspace)
+- [Slint gallery](#slint-gallery)
+- [egui alpha compatibility](#egui-alpha-compatibility)
+- [Original Tweeq and attribution](#original-tweeq-and-attribution)
+- [License](#license)
+
 ## Try Tweeq
 
 - **egui:** Try the [web gallery](https://aodaruma.github.io/tweeq-rs/) in your browser.
@@ -30,54 +42,74 @@ Download the ZIP from **Assets**, extract it, and run the included `.exe`. No
 GitHub account is needed. The Slint gallery requires a driver that supports
 OpenGL 2.0; the GPUI gallery uses Direct3D 11.
 
-<a name="slint-&#x306E;ui&#x90E8;&#x54C1;&#x3092;&#x4F7F;&#x3046;"></a>
+<a name="install"></a>
 
-## Slint integration
+## Installation
 
-To use `@tweeq` in `.slint` files, add the `tweeq-slint` UI crate as a build
-dependency. This example uses `0.2.0-alpha.1` with Slint 1.18.1 and requires
-Rust 1.92 or later.
+Choose the backend your application already uses and add its entries to
+`Cargo.toml`.
+
+### egui dependencies
+
+The published `tweeq-egui 0.1.0-alpha.1` targets egui 0.35 and requires
+Rust 1.92 or later. It is an API preview; the public API and visual details
+may change before `0.1.0`.
 
 ```toml
+[dependencies]
+egui = "0.35"
+tweeq-egui = "=0.1.0-alpha.1"
+```
+
+### Slint dependencies
+
+With Rust 1.92 or later and Slint 1.18.1, add `tweeq-slint` as a build
+dependency to compile the `@tweeq` UI. Add `tweeq-slint-editor` as a regular
+dependency only if your Rust host uses its editing API.
+
+```toml
+[dependencies]
+slint = { version = "=1.18.1", default-features = false, features = ["compat-1-18", "backend-winit", "renderer-femtovg"] }
+# Optional: uncomment when using the Rust editing API.
+# tweeq-slint-editor = "=0.2.0-alpha.1"
+
 [build-dependencies]
 tweeq-slint = "=0.2.0-alpha.1"
 slint-build = "=1.18.1"
 ```
-
-```rust
-// build.rs
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").expect("Cargo sets OUT_DIR"));
-    let entry = tweeq_slint::export_ui(&out.join("tweeq-ui"))?;
-    let config = slint_build::CompilerConfiguration::new()
-        .with_library_paths(std::collections::HashMap::from([("tweeq".into(), entry)]));
-    slint_build::compile_with_config("ui/app.slint", config)?;
-    Ok(())
-}
-```
-
-In `ui/app.slint`, write `import { TweeqNumber } from "@tweeq";`. To use the
-Rust `Editor` and related APIs, add `tweeq-slint-editor = "=0.2.0-alpha.1"` as
-a regular dependency. See the [Slint integration guide](crates/tweeq-slint/README.md)
-and the [example app that builds against the published crates](tests/slint-consumer).
 
 > If you are upgrading from `0.1.0-alpha.2`, the UI crate was named
 > [`tweeq-slint-build`](https://crates.io/crates/tweeq-slint-build/0.1.0-alpha.2),
 > and the Rust editing crate was named
 > [`tweeq-slint`](https://crates.io/crates/tweeq-slint/0.1.0-alpha.2).
 
-## Install
+### GPUI dependencies
 
-> `tweeq-egui 0.1.0-alpha.1` is an API preview. The public API and visual details may
-> change before `0.1.0`.
+[`tweeq-gpui 0.1.0-alpha.2`](https://crates.io/crates/tweeq-gpui/0.1.0-alpha.2)
+targets Windows x64 (MSVC). Source builds require the Visual Studio C++ Build
+Tools, Windows SDK, and CMake. The crate was tested with Rust 1.100.1; its
+minimum supported Rust version has not been established. If your host uses GPUI
+types directly, use the same `gpui-pre` version as `tweeq-gpui`:
 
-```sh
-cargo add tweeq-egui@0.1.0-alpha.1
+```toml
+[dependencies]
+gpui = { package = "gpui-pre", version = "=0.3.15" }
+tweeq-gpui = "=0.1.0-alpha.2"
 ```
 
-The crate requires Rust 1.92 or newer. Applications that only need the
-renderer-independent edit and gesture model can depend on
-[`tweeq-core`](https://crates.io/crates/tweeq-core) directly.
+The Windows ZIP contains the standard GPUI gallery. GPUI Kit is an optional
+integration of the repository gallery and is not required by `tweeq-gpui`.
+
+## Project Setup
+
+After adding the dependencies, connect the widgets to your existing
+application. Use your application's usual run command (for a native Cargo
+binary, `cargo run`).
+
+### egui integration
+
+Keep a `TweeqContext` in the app state and pass it to the widgets when
+drawing your `egui::Ui`. Use a stable `ParamId` for each parameter:
 
 ```rust,no_run
 use tweeq_egui::{Number, ParamId, TweeqContext};
@@ -96,22 +128,64 @@ The host application drains typed `Begin`, `Update`, `Commit`, and `Cancel`
 events from `TweeqContext`. This keeps model mutation and undo ownership outside
 the widgets.
 
-## GPUI integration
+<a name="slint-&#x306E;ui&#x90E8;&#x54C1;&#x3092;&#x4F7F;&#x3046;"></a>
 
-[`tweeq-gpui 0.1.0-alpha.2`](https://crates.io/crates/tweeq-gpui/0.1.0-alpha.2)
-provides Tweeq widgets and workspace components for Windows x64 (MSVC).
+### Slint integration
+
+1. In `build.rs`, export the Tweeq UI and register it as the `@tweeq` library
+   before compiling your root `.slint` file. Use your project's actual UI path.
+
+   ```rust
+   // build.rs
+   fn main() -> Result<(), Box<dyn std::error::Error>> {
+       let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").expect("Cargo sets OUT_DIR"));
+       let entry = tweeq_slint::export_ui(&out.join("tweeq-ui"))?;
+       let config = slint_build::CompilerConfiguration::new()
+           .with_library_paths(std::collections::HashMap::from([("tweeq".into(), entry)]));
+       slint_build::compile_with_config("ui/app.slint", config)?;
+       Ok(())
+   }
+   ```
+
+2. In `ui/app.slint`, import the widgets you need, for example
+   `import { TweeqNumber } from "@tweeq";`.
+3. In Rust, use `slint::include_modules!()` and run the generated app component
+   as usual. If using `tweeq_slint_editor::Editor`, re-export `TweeqBridge`
+   from the root `.slint` file, connect its Rust input callbacks to your
+   editor, and feed the resulting view data back into the widgets.
+
+See the [Slint integration guide](crates/tweeq-slint/README.md) and the
+[standalone app tested against packaged crates](tests/slint-consumer) for
+the complete setup.
+
+### GPUI integration
+
+In your GPUI view, create a control such as `Number::new` with a stable
+`ParamId` and a closure that reads the current model value. Keep the
+`EditEvent` subscription in the host: apply previews, commit changes to
+history, and restore the starting value on cancellation. The
+[GPUI integration guide](gpui/README.md) and
+[gallery host](gpui/number-demo/src/windows.rs) show that wiring.
+
+<a name="demo-and-documentation"></a>
+
+## Run demos from source
+
+These commands are for a checkout of this repository. Run the native egui or
+Slint gallery from the repository root:
 
 ```sh
-cargo add tweeq-gpui@0.1.0-alpha.2
+cargo run --locked -p tweeq-demo
+cargo run --locked -p tweeq-slint-demo
 ```
 
-If your app uses GPUI types directly, use the matching `gpui-pre` 0.3.15
-dependency. The separate `gpui/` workspace pins Rust 1.100.1; a minimum
-supported Rust version for the crate has not been established. Source builds
-require the Visual Studio C++ Build Tools, Windows SDK, and CMake.
+For a local web gallery, install [Trunk](https://github.com/trunk-rs/trunk) and the
+`wasm32-unknown-unknown` Rust target. Choose either `crates/tweeq-demo` (egui)
+or `crates/tweeq-slint-demo` (Slint), then run `trunk serve index.html --locked`
+in that directory.
 
-GPUI Kit is an optional integration for the gallery. To run the standard or
-Kit gallery from source:
+On Windows x64, the separate `gpui/` workspace pins Rust 1.100.1. Run the
+standard gallery or opt into the Kit gallery:
 
 ```powershell
 cd gpui
@@ -119,12 +193,6 @@ cargo run --locked -p tweeq-gpui-number-demo
 cargo run --locked -p tweeq-gpui-number-demo --features kit
 ```
 
-See the [GPUI gallery and integration guide](gpui/README.md) for examples.
-
-## Demo and documentation
-
-- Run the native egui gallery: `cargo run -p tweeq-demo`
-- Run the egui web gallery: `cd crates/tweeq-demo && trunk serve index.html --open`
 - [Run the Slint gallery on Windows or in a local browser](crates/tweeq-slint-demo/README.md)
 - [Windows demo build workflow](https://github.com/Aodaruma/tweeq-rs/actions/workflows/demo.yml)
 - [API documentation](https://docs.rs/tweeq-egui)
@@ -138,6 +206,10 @@ the same public API.
 
 ## Workspace
 
+The root workspace contains the shared editing model, the egui and Slint
+ports, and their demos. Applications that need only the renderer-independent
+model can depend on [`tweeq-core`](https://crates.io/crates/tweeq-core) directly.
+
 | Crate | Purpose | Distribution |
 |---|---|---|
 | [`tweeq-core`](https://crates.io/crates/tweeq-core) | Renderer-independent IDs, edit sessions, selection, gestures, validation, and transforms | crates.io |
@@ -146,6 +218,9 @@ the same public API.
 | [`tweeq-slint`](crates/tweeq-slint/README.md) | Slint widgets imported through `@tweeq` | [crates.io](https://crates.io/crates/tweeq-slint/0.2.0-alpha.1) |
 | [`tweeq-slint-editor`](crates/tweeq-slint-editor/README.md) | Slint editing logic and Rust API | [crates.io](https://crates.io/crates/tweeq-slint-editor/0.2.0-alpha.1) |
 | `tweeq-slint-demo` | Slint gallery for Windows and the web | Demo |
+
+The separate `gpui/` workspace contains the published `tweeq-gpui` widget
+library and the `tweeq-gpui-number-demo` gallery.
 
 The `tweeq-egui` library depends only on `egui` and `tweeq-core`; `eframe` is confined
 to the demo. Native and WASM builds expose the same widget API.
