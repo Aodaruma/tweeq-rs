@@ -3,7 +3,7 @@
 <img src="./assets/logo.svg" width="200" alt="Tweeq logo" />
 <h1>Tweeq for Rust</h1>
 
-<a href="https://aodaruma.github.io/tweeq-rs/">eguiギャラリー</a> ⌇ <a href="https://aodaruma.github.io/tweeq-rs/slint/">Slintギャラリー</a> ⌇ <a href="https://aodaruma.github.io/tweeq-rs/api/">APIドキュメント</a> ⌇ <a href="https://github.com/sponsors/baku89">Become a Sponsor</a>
+<a href="https://aodaruma.github.io/tweeq-rs/">eguiギャラリー</a> ⌇ <a href="https://aodaruma.github.io/tweeq-rs/slint/">Slint旧Webデモ</a> ⌇ <a href="https://aodaruma.github.io/tweeq-rs/api/">APIドキュメント</a> ⌇ <a href="https://github.com/sponsors/baku89">Become a Sponsor</a>
 
 </div>
 
@@ -17,6 +17,17 @@
 
 Tweeqのパラメーター調整部品をRustアプリで利用できます。eguiとSlintのUIが
 ジェスチャー計算と編集イベントを共有し、取消・Undo・複数選択の操作を提供します。
+
+## Try Tweeq
+
+- **egui**：[Webギャラリー](https://aodaruma.github.io/tweeq-rs/)をブラウザーで試せます。
+- **Slint**：[Webの旧デモ](https://aodaruma.github.io/tweeq-rs/slint/)では Number・Angle・Color を試せます。拡張ギャラリーは Windows x64 用の `tweeq-slint-windows-x64.zip` をお使いください。
+- **GPUI**：Windows x64 用の `tweeq-gpui-windows-x64.zip` で通常版ギャラリーを試せます。
+
+Windows版は [GitHub Releases のデモ一覧](https://github.com/Aodaruma/tweeq-rs/releases?q=demo-&expanded=true)で
+最新の `demo-*` プレリリースを開き、**Assets** から対象の ZIP をダウンロードしてください。
+GitHubへのログインは不要です。ZIP を展開し、中の `.exe` を実行します。
+Slint 版は OpenGL 対応のグラフィックスドライバー、GPUI 版は Direct3D 11 を使います。
 
 ## Slint のUI部品を使う
 
@@ -83,8 +94,6 @@ the widgets.
 
 - Run the native component gallery: `cargo run -p tweeq-demo`
 - Run the web gallery: `cd crates/tweeq-demo && trunk serve index.html --open`
-- [eguiのWebギャラリー](https://aodaruma.github.io/tweeq-rs/)
-- [SlintのWebギャラリー](https://aodaruma.github.io/tweeq-rs/slint/)
 - [SlintのWindowsデモと利用方法](crates/tweeq-slint-demo/README.md)
 - [API documentation](https://docs.rs/tweeq-egui)
 - [Architecture and port records](docs/rust-port/README.md)
@@ -113,7 +122,7 @@ to the demo. Native and WASM builds expose the same widget API.
 
 Rust 1.92／Slint 1.18.1 で組み込めます。
 [組み込み手順](crates/tweeq-slint/README.md)を参照してください。
-WindowsとWebのギャラリーでは、Number・Angle・Colorなどの入力部品と、
+Windows版またはローカルでビルドしたWeb版では、Number・Angle・Colorなどの入力部品と、
 ペイン・モーダル・Timeline・ZUIの作例を試せます。ギャラリーの
 「Pointer lock」を有効にすると、相対操作でポインターをロックできます。
 

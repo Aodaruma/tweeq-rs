@@ -2,21 +2,25 @@ name: Deploy Tweeq galleries and API docs to GitHub Pages
 
 on:
   push:
-    branches: [main]
+    branches: ['**']
+  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
-  group: pages
+  group: pages-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: read
+    env:
+      PAGES_BASE: /tweeq-rs
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -26,16 +30,18 @@ jobs:
         with:
           tool: trunk@0.21.14
       - uses: actions/configure-pages@v5
+        if: github.repository == 'Aodaruma/tweeq-rs' && github.ref == 'refs/heads/main'
         id: pages
+      - name: Use configured Pages path
+        if: steps.pages.outcome == 'success'
+        env:
+          BASE_PATH: ${{ steps.pages.outputs.base_path }}
+        run: printf 'PAGES_BASE=%s\n' "$BASE_PATH" >> "$GITHUB_ENV"
       - name: Build egui gallery
         working-directory: crates/tweeq-demo
-        env:
-          PAGES_BASE: ${{ steps.pages.outputs.base_path }}
         run: trunk build index.html --release --locked --public-url "${PAGES_BASE}/" --dist ../../site
       - name: Build Slint gallery
         working-directory: crates/tweeq-slint-demo
-        env:
-          PAGES_BASE: ${{ steps.pages.outputs.base_path }}
         run: trunk build index.html --release --locked --public-url "${PAGES_BASE}/slint/" --dist ../../site/slint
       - name: Build API documentation
         env:
@@ -46,11 +52,58 @@ jobs:
           mkdir -p site/api
           cp -R target/doc/. site/api/
           cp docs/api-index.html site/api/index.html
+      - name: Verify Pages bundles and routes
+        run: |
+          python3 - <<'PY'
+          from base64 import b64encode
+          from hashlib import sha384
+          import os
+          from pathlib import Path
+          import re
+
+          for route in ("", "slint/"):
+              gallery = Path("site") / route
+              public_url = f"{os.environ['PAGES_BASE']}/{route}"
+              index = (gallery / "index.html").read_text()
+              assets = set()
+              for tag in re.findall(r'<link[^>]*rel="(?:modulepreload|preload)"[^>]*>', index):
+                  attrs = dict(re.findall(r'([\w-]+)="([^"]*)"', tag))
+                  url = attrs["href"]
+                  assert url.startswith(public_url), url
+                  assert f"'{url}'" in index, f"Missing bootstrap reference to {url}"
+                  asset = gallery / url.removeprefix(public_url)
+                  contents = asset.read_bytes()
+                  digest = b64encode(sha384(contents).digest()).decode()
+                  assert attrs["integrity"] == f"sha384-{digest}", url
+                  if asset.suffix == ".wasm":
+                      assert contents.startswith(b"\x00asm"), url
+                  assets.add(asset.suffix)
+                  print(f"Verified {url} ({len(contents)} bytes, SHA-384 SRI)")
+              assert {".js", ".wasm"} <= assets, public_url
+
+          slint = Path("site/slint")
+          for asset in ("made-with-slint.svg", "Geist-OFL.txt"):
+              assert f'"./{asset}"' in (slint / "index.html").read_text(), asset
+              assert (slint / asset).stat().st_size > 0, asset
+          for route in ("", "tweeq_core", "tweeq_egui", "tweeq_slint", "tweeq_slint_editor"):
+              assert (Path("site/api") / route / "index.html").stat().st_size > 0, route
+          PY
       - uses: actions/upload-pages-artifact@v3
+        if: github.repository == 'Aodaruma/tweeq-rs' && github.ref == 'refs/heads/main'
         with:
           path: site
+      - uses: actions/upload-artifact@v4
+        if: github.repository != 'Aodaruma/tweeq-rs' || github.ref != 'refs/heads/main'
+        with:
+          name: pages-preview
+          path: site
+          if-no-files-found: error
 
   deploy:
+    if: github.repository == 'Aodaruma/tweeq-rs' && github.ref == 'refs/heads/main'
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

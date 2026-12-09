@@ -1,0 +1,96 @@
+name: Windows demos
+
+on:
+  push:
+    branches: ['**']
+    tags: ['demo-*']
+    paths:
+      - 'crates/**'
+      - 'gpui/**'
+      - 'Cargo.*'
+      - 'LICENSE'
+      - '.github/scripts/package-demo.ps1'
+      - '.github/workflows/demo.yml'
+  pull_request:
+    paths:
+      - 'crates/**'
+      - 'gpui/**'
+      - 'Cargo.*'
+      - 'LICENSE'
+      - '.github/scripts/package-demo.ps1'
+      - '.github/workflows/demo.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Windows x64 (${{ matrix.demo }})
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - demo: slint
+            bin: tweeq-slint-demo
+            workspace: .
+          - demo: gpui
+            bin: tweeq-gpui-number-demo
+            workspace: gpui
+    defaults:
+      run:
+        working-directory: ${{ matrix.workspace }}
+    env:
+      TARGET: x86_64-pc-windows-msvc
+      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
+      DEMO_BIN: ${{ matrix.bin }}
+      DEMO_ZIP: tweeq-${{ matrix.demo }}-windows-x64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.92.0
+        if: matrix.demo == 'slint'
+      - name: Build demo
+        run: |
+          rustc --version
+          cargo build --release --locked --target $env:TARGET -p $env:DEMO_BIN --bin $env:DEMO_BIN
+      - name: Test Slint gallery models
+        if: matrix.demo == 'slint'
+        run: cargo test --release --locked --target $env:TARGET -p $env:DEMO_BIN --lib
+      - name: Package and smoke-test the extracted demo
+        run: '& "$env:GITHUB_WORKSPACE/.github/scripts/package-demo.ps1"'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.DEMO_ZIP }}
+          path: ${{ runner.temp }}/${{ env.DEMO_ZIP }}.zip
+          if-no-files-found: error
+
+  publish:
+    if: github.repository == 'Aodaruma/tweeq-rs' && github.event_name == 'push' && !github.event.deleted && startsWith(github.ref, 'refs/tags/demo-')
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: tweeq-*-windows-x64
+          merge-multiple: true
+      - name: Publish both demos
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          assets=(tweeq-slint-windows-x64.zip tweeq-gpui-windows-x64.zip)
+          {
+            printf 'Windows x64 demos (Slint and GPUI). Download a ZIP, extract it, and run the included `.exe`.\n\n'
+            printf '[![Made with Slint](https://raw.githubusercontent.com/%s/%s/crates/tweeq-slint-demo/made-with-slint.svg)](https://slint.dev/)\n\n' "$GITHUB_REPOSITORY" "$GITHUB_SHA"
+            printf 'Source commit: `%s`\n\nSHA-256:\n\n```text\n' "$GITHUB_SHA"
+            sha256sum "${assets[@]}"
+            printf '```\n'
+          } > release-notes.md
+          # Fail before release creation if either artifact was missing.
+          for asset in "${assets[@]}"; do test -s "$asset"; done
+          gh release create "$GITHUB_REF_NAME" "${assets[@]}" --verify-tag \
+            --title "Tweeq Windows demos ($GITHUB_REF_NAME)" --notes-file release-notes.md \
+            --prerelease --latest=false
