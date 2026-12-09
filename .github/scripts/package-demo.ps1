@@ -16,7 +16,7 @@ if ($isSlint) {
 # Preserve packaged notices for the Windows runtime dependency tree.
 $cargoHome = $env:CARGO_HOME ?? (Join-Path $HOME '.cargo')
 $licenses = New-Item -ItemType Directory (Join-Path $stage 'third-party')
-cargo tree --locked -p $env:DEMO_BIN --target $env:TARGET -e normal,no-proc-macro --prefix none --format '{p}|{l}|{r}' |
+cargo tree --locked --color never -p $env:DEMO_BIN --target $env:TARGET -e normal,no-proc-macro --prefix none --format '{p}|{l}|{r}' |
     ForEach-Object { $_ -replace ' \(\*\)$', '' } | Sort-Object -Unique |
     ForEach-Object {
         if ($_ -match '^([\w-]+) v([^ |]+)\|([^|]*)\|(.*)$') {
@@ -27,7 +27,7 @@ cargo tree --locked -p $env:DEMO_BIN --target $env:TARGET -e normal,no-proc-macr
                 Where-Object Name -Match '^(licen[cs]e|copying|copyright|notice)'
             if ($files) {
                 $dest = New-Item -ItemType Directory (Join-Path $licenses $crate)
-                $files | Copy-Item -Destination $dest -Recurse
+                Copy-Item -LiteralPath $files.FullName -Destination $dest -Recurse
             }
             "$crate | $license | https://crates.io/crates/$name/$version | $repository"
         }
