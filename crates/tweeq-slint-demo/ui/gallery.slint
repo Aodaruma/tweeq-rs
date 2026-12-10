@@ -60,7 +60,20 @@ export struct GalleryInputs {
 }
 
 component ParameterLabel inherits TweeqParameterLabel {}
-component ParameterRow inherits TweeqParameterRow {}
+component ParameterRow inherits TweeqParameterRow { spacing: self.width < 420px ? 16px : 24px; }
+component ParameterGrid inherits TweeqParameterGrid {
+    padding-top: 24px;
+    spacing: self.width < 420px ? 32px : 40px;
+}
+
+component FirstExample inherits VerticalLayout {
+    in property <string> heading;
+    in property <bool> light;
+    padding-top: 24px;
+    spacing: 20px;
+    TweeqParameterHeading { label: root.heading; light: root.light; }
+    @children
+}
 
 component GalleryNumberRow inherits ParameterRow {
     in property <GalleryRow> data;
@@ -82,8 +95,8 @@ component GalleryNumberRow inherits ParameterRow {
 
 export component Gallery inherits Window {
     title: "Tweeq for Slint";
-    preferred-width: 620px;
-    preferred-height: 640px;
+    preferred-width: 820px;
+    preferred-height: 760px;
     min-width: 265px;
     min-height: 240px;
     background: light ? #fff : #111;
@@ -120,6 +133,9 @@ export component Gallery inherits Window {
     private property <bool> shell-open;
     private property <bool> manual-popover;
     private property <bool> popover-toggled;
+    private property <length> page-inset: clamp((scroll.visible-width - 448px) / 4, 8px, 24px);
+    private property <length> page-width: min(760px, max(0px, scroll.visible-width - 2 * page-inset));
+    private property <length> section-gap: 64px;
     private property <string> popover-status: "Ready";
     private property <[TweeqChoiceOption]> choices: [
         { label: "Apple" }, { label: "Apricot" }, { label: "Banana" }, { label: "Blackberry" },
@@ -185,6 +201,7 @@ export component Gallery inherits Window {
     }
     public function cancel-dialogs() { modal-demo.cancel-dialogs(); tools.cancel-overlays(); }
     public function cancel-floating-capture() { tools.cancel-capture(); }
+    public function open-workspace() { root.shell-open = true; }
     public function route-shell-pan(kind: int, x: length, y: length) -> bool { return studio.route-pan(kind, x, y); }
     in property <bool> shell-touch-blocked;
     pure public function shell-accepts-touch-at(x: length, y: length) -> bool { return studio.accepts-touch-at(x, y); }
@@ -202,37 +219,48 @@ export component Gallery inherits Window {
     modal-active: modal-demo.modal-active || tools.palette-open;
     key-pressed(event) => {
         if !self.shortcuts-allowed { return accept; }
-        if event.text == Key.F6 && !event.repeat { root.shell-open = true; return accept; }
+        if event.text == Key.F6 && !event.repeat { root.open-workspace(); return accept; }
         if event.text == Key.F2 { modal-demo.shortcut(); return accept; }
         if event.text == Key.Escape && workspace.dismiss-transient() { return accept; }
         return tools.shortcut(event);
     }
     scroll := ScrollView {
         content-width: self.visible-width;
-        content-height: content.preferred-height + workspace.preferred-height + modal-demo.preferred-height + tool-entries.preferred-height;
+        content-height: tool-entries.y + tool-entries.height + 44px;
         content := VerticalLayout {
-            x: (scroll.visible-width - self.width) / 2;
-            y: 0px;
-            width: min(361px, scroll.visible-width);
+            x: (scroll.visible-width - root.page-width) / 2;
+            y: 32px;
+            width: min(600px, root.page-width);
             height: self.preferred-height;
-            padding: 12px;
-            spacing: 9px;
+            spacing: self.width < 420px ? 32px : 40px;
 
-            Text {
-                text: "Components";
-                color: root.light ? #1c2024 : #edeef0;
-                font-size: 20px;
-                font-weight: 600;
+            VerticalLayout {
+                spacing: 24px;
+                VerticalLayout {
+                    spacing: 6px;
+                    Text {
+                        text: "Components";
+                        color: root.light ? #1c2024 : #edeef0;
+                        font-size: 20px;
+                        font-weight: 600;
+                    }
+                    Text {
+                        text: "Tweeq / Slint";
+                        color: root.light ? #60646c : #b0b4ba;
+                    }
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    TweeqButton {
+                        label: "App workspace · F6"; light: root.light;
+                        activated => { root.open-workspace(); }
+                    }
+                }
             }
-            Text {
-                text: "Tweeq / Slint";
-                color: root.light ? #60646c : #b0b4ba;
+            FirstExample {
+                heading: "Numbers and angles"; light: root.light;
+                number := GalleryNumberRow { data: root.rows[0]; light: root.light; }
             }
-            TweeqButton {
-                label: "App workspace · F6"; light: root.light;
-                activated => { root.shell-open = true; }
-            }
-            number := GalleryNumberRow { data: root.rows[0]; light: root.light; }
             unbounded-number := GalleryNumberRow { data: root.rows[1]; light: root.light; }
             precise := GalleryNumberRow { data: root.rows[2]; light: root.light; }
             ParameterRow {
@@ -256,16 +284,36 @@ export component Gallery inherits Window {
                 Rectangle {}
             }
             ParameterRow {
-                z: color-a-input.dragging ? 1 : 0;
-                ParameterLabel { text: "Color"; light: root.light; }
-                color-a-input := TweeqColor {
-                    view: root.color-a;
-                    rgb-hex: root.hex-a;
-                    alpha: false;
+                ParameterLabel { text: "Below range"; light: root.light; }
+                TweeqNumber {
+                    view: { display: "-0.25", bounded: true };
+                    range-side: -1;
                     light: root.light;
-                    viewport-width: root.width;
-                    viewport-height: root.height;
-                    scroll-parent(dy) => { root.scroll-gallery(dy); }
+                    enabled: false;
+                }
+            }
+            ParameterRow {
+                ParameterLabel { text: "Disabled"; light: root.light; }
+                TweeqNumber { view: { display: "0.5", fraction: 0.5, bounded: true }; enabled: false; light: root.light; }
+            }
+            ParameterRow {
+                ParameterLabel { text: "Invalid"; light: root.light; }
+                TweeqNumber { view: { display: "0.5", fraction: 0.5, bounded: true }; invalid: true; light: root.light; }
+            }
+            FirstExample {
+                heading: "Color"; light: root.light;
+                z: color-a-input.dragging ? 1 : 0;
+                ParameterRow {
+                    ParameterLabel { text: "Color"; light: root.light; }
+                    color-a-input := TweeqColor {
+                        view: root.color-a;
+                        rgb-hex: root.hex-a;
+                        alpha: false;
+                        light: root.light;
+                        viewport-width: root.width;
+                        viewport-height: root.height;
+                        scroll-parent(dy) => { root.scroll-gallery(dy); }
+                    }
                 }
             }
             ParameterRow {
@@ -292,42 +340,40 @@ export component Gallery inherits Window {
                 }
                 Rectangle {}
             }
-            ParameterRow {
-                ParameterLabel { text: "Below range"; light: root.light; }
-                TweeqNumber {
-                    view: { display: "-0.25", bounded: true };
-                    range-side: -1;
-                    light: root.light;
-                    enabled: false;
+            FirstExample {
+                heading: "Actions and choices"; light: root.light;
+                ParameterRow {
+                    ParameterLabel { text: "Button"; light: root.light; }
+                    TweeqButton {
+                        label: root.action-fired ? "Action sent" : "Action";
+                        icon: @image-url("play.svg");
+                        chevron: true;
+                        light: root.light;
+                        activated => { root.action-fired = true; action-feedback.stop(); action-feedback.start(); }
+                    }
+                    TweeqButton { label: "Disabled"; enabled: false; light: root.light; }
                 }
-            }
-            ParameterRow {
-                ParameterLabel { text: "Disabled"; light: root.light; }
-                TweeqNumber { view: { display: "0.5", fraction: 0.5, bounded: true }; enabled: false; light: root.light; }
-            }
-            ParameterRow {
-                ParameterLabel { text: "Invalid"; light: root.light; }
-                TweeqNumber { view: { display: "0.5", fraction: 0.5, bounded: true }; invalid: true; light: root.light; }
-            }
-            ParameterRow {
-                ParameterLabel { text: "Button"; light: root.light; }
-                TweeqButton {
-                    label: root.action-fired ? "Action sent" : "Action";
-                    icon: @image-url("play.svg");
-                    chevron: true;
-                    light: root.light;
-                    activated => { root.action-fired = true; action-feedback.stop(); action-feedback.start(); }
-                }
-                TweeqButton { label: "Disabled"; enabled: false; light: root.light; }
             }
             ParameterRow {
                 ParameterLabel { text: "Button Toggle"; light: root.light; }
                 toggle := TweeqButtonToggle { param-key: "7"; label: "Toggle"; value: root.parameters.toggle; selected: root.parameters.toggle-selected; light: root.light; }
             }
-            ParameterRow {
-                ParameterLabel { text: "Checkbox"; light: root.light; }
-                checkbox := TweeqCheckbox { param-key: "8"; label: "Checkbox"; value: root.parameters.checkbox; selected: root.parameters.checkbox-selected; light: root.light; }
-                TweeqCheckbox { label: "Disabled"; enabled: false; light: root.light; }
+            checkbox-row := GridLayout {
+                spacing-horizontal: self.width < 420px ? 16px : 24px;
+                spacing-vertical: 8px;
+                private property <bool> stacked: self.width <
+                    checkbox-label.width + checkbox.preferred-width + disabled-checkbox.preferred-width + 2 * self.spacing-horizontal;
+                checkbox-label := ParameterLabel { row: 0; col: 0; text: "Checkbox"; light: root.light; }
+                checkbox := TweeqCheckbox {
+                    row: 0; col: 1;
+                    param-key: "8"; label: "Checkbox"; value: root.parameters.checkbox;
+                    selected: root.parameters.checkbox-selected; light: root.light;
+                }
+                disabled-checkbox := TweeqCheckbox {
+                    row: checkbox-row.stacked ? 1 : 0;
+                    col: checkbox-row.stacked ? 1 : 2;
+                    label: "Disabled"; enabled: false; light: root.light;
+                }
             }
             ParameterRow {
                 ParameterLabel { text: "Switch"; light: root.light; }
@@ -337,11 +383,10 @@ export component Gallery inherits Window {
                 ParameterLabel { text: "String"; light: root.light; }
                 string-input := TweeqString { param-key: "10"; value: root.parameters.string-value; default-value: "Baby salmon"; has-default: true; selected: root.parameters.string-selected; light: root.light; }
             }
-            HorizontalLayout {
-                spacing: 9px;
+            ParameterRow {
                 ParameterLabel { text: "Radio"; light: root.light; }
                 radio := TweeqRadio {
-                    width: max(24px, parent.width - 113px);
+                    width: max(24px, parent.width - 104px - parent.spacing);
                     param-key: "11";
                     options: root.fruits;
                     value: root.parameters.radio;
@@ -360,18 +405,21 @@ export component Gallery inherits Window {
                     light: root.light;
                 }
             }
-            HorizontalLayout {
-                spacing: 6px;
-                Button { text: "Undo"; enabled: root.can-undo; clicked => { root.undo(); } }
-                Button { text: "Redo"; enabled: root.can-redo; clicked => { root.redo(); } }
-                Button { text: root.light ? "Dark" : "Light"; clicked => { root.light = !root.light; } }
+            VerticalLayout {
+                spacing: 12px;
+                HorizontalLayout {
+                    spacing: 10px; alignment: start;
+                    Button { text: "Undo"; enabled: root.can-undo; clicked => { root.undo(); } }
+                    Button { text: "Redo"; enabled: root.can-redo; clicked => { root.redo(); } }
+                    Button { text: root.light ? "Dark" : "Light"; clicked => { root.light = !root.light; } }
+                }
+                CheckBox { text: "Pointer lock"; checked <=> root.unbounded; }
+                if root.pointer-status != "": Text {
+                    text: root.pointer-status;
+                    color: root.light ? #60646c : #b0b4ba;
+                }
             }
-            CheckBox { text: "Pointer lock"; checked <=> root.unbounded; }
-            if root.pointer-status != "": Text {
-                text: root.pointer-status;
-                color: root.light ? #60646c : #b0b4ba;
-            }
-            overlay-grid := TweeqParameterGrid {
+            overlay-grid := ParameterGrid {
                 TweeqParameterHeading {
                     label: "Overlays";
                     light: root.light;
@@ -381,7 +429,7 @@ export component Gallery inherits Window {
                     heading-detail: "Search and preview";
                     label-width: overlay-grid.label-width;
                     light: root.light;
-                    TweeqParameterRow {
+                    ParameterRow {
                         TweeqParameterLabel { width: popups.label-width; text: "Dropdown"; light: root.light; }
                         dropdown := TweeqDropdown {
                             param-key: "15";
@@ -395,7 +443,7 @@ export component Gallery inherits Window {
                         }
                     }
                 }
-                TweeqParameterRow {
+                ParameterRow {
                     TweeqParameterLabel { width: overlay-grid.label-width; text: "Popover"; light: root.light; }
                     Rectangle {
                         horizontal-stretch: 1;
@@ -433,7 +481,7 @@ export component Gallery inherits Window {
                     Text { text: root.popover-status; width: 52px; vertical-alignment: center; }
                 }
                 CheckBox { text: "Manual popover"; checked <=> root.manual-popover; }
-                TweeqParameterRow {
+                ParameterRow {
                     TweeqParameterLabel { width: overlay-grid.label-width; text: "Tooltip"; light: root.light; }
                     Rectangle {
                         horizontal-stretch: 1;
@@ -459,14 +507,14 @@ export component Gallery inherits Window {
                     }
                 }
             }
-            geometry-grid := TweeqParameterGrid {
+            geometry-grid := ParameterGrid {
                 z: translate.dragging || position.dragging ? 1 : 0;
                 TweeqParameterHeading { label: "Geometry"; light: root.light; }
-                TweeqParameterRow {
+                ParameterRow {
                     TweeqParameterLabel { text: "Vec"; width: geometry-grid.label-width; light: root.light; }
                     vector := TweeqVec { axes: root.vector-axes; light: root.light; }
                 }
-                TweeqParameterRow {
+                ParameterRow {
                     z: translate.dragging ? 1 : 0;
                     TweeqParameterLabel { text: "Translate"; width: geometry-grid.label-width; light: root.light; }
                     translate := TweeqTranslate { view: root.translate-view; bounds: root.translate-bounds; light: root.light; }
@@ -478,22 +526,22 @@ export component Gallery inherits Window {
                     }
                     Rectangle { horizontal-stretch: 1; }
                 }
-                TweeqParameterRow {
+                ParameterRow {
                     z: position.dragging ? 1 : 0;
                     TweeqParameterLabel { text: "Position"; width: geometry-grid.label-width; light: root.light; }
                     position := TweeqPosition {
                         axes: root.position-axes; view: root.position-view; bounds: root.position-bounds; light: root.light;
                     }
                 }
-                TweeqParameterRow {
+                ParameterRow {
                     TweeqParameterLabel { text: "Size"; width: geometry-grid.label-width; light: root.light; }
                     size := TweeqSize { axes: root.size-axes; linked <=> root.size-linked; light: root.light; }
                 }
             }
-            timeline := TweeqParameterGrid {
+            timeline := ParameterGrid {
                 z: timecode.dragging || timecode-30.dragging ? 1 : 0;
                 TweeqParameterHeading { label: "Time and easing"; light: root.light; }
-                TweeqParameterRow {
+                ParameterRow {
                     z: timecode.dragging ? 1 : 0;
                     TweeqParameterLabel { text: "Timecode · 24 fps"; width: timeline.label-width; light: root.light; }
                     timecode := TweeqTimecode {
@@ -502,7 +550,7 @@ export component Gallery inherits Window {
                         scroll-parent(dy) => { root.scroll-gallery(dy); }
                     }
                 }
-                TweeqParameterRow {
+                ParameterRow {
                     z: timecode-30.dragging ? 1 : 0;
                     TweeqParameterLabel { text: "Timecode · 30 fps"; width: timeline.label-width; light: root.light; }
                     timecode-30 := TweeqTimecode {
@@ -511,7 +559,7 @@ export component Gallery inherits Window {
                         scroll-parent(dy) => { root.scroll-gallery(dy); }
                     }
                 }
-                TweeqParameterRow {
+                ParameterRow {
                     TweeqParameterLabel { text: "Cubic Bézier"; width: timeline.label-width; light: root.light; }
                     bezier := TweeqCubicBezier {
                         view: root.bezier-view; light: root.light;
@@ -521,9 +569,10 @@ export component Gallery inherits Window {
                     Rectangle { horizontal-stretch: 1; }
                 }
             }
-            TweeqParameterGrid {
+            ParameterGrid {
                 TweeqParameterHeading { label: "Generated values"; light: root.light; }
                 TweeqParameterRow {
+                    spacing: 10px;
                     TweeqParameterLabel { text: "Shuffle"; light: root.light; }
                     TweeqShuffle { light: root.light; generate => { root.shuffle(false); } }
                     Text {
@@ -536,6 +585,7 @@ export component Gallery inherits Window {
                     Rectangle { horizontal-stretch: 1; }
                 }
                 TweeqParameterRow {
+                    spacing: 16px;
                     TweeqParameterLabel { text: "Parent object"; light: root.light; }
                     Text {
                         text: root.committed-name + " · revision " + root.object-revision;
@@ -543,18 +593,25 @@ export component Gallery inherits Window {
                         vertical-alignment: center;
                     }
                 }
-                TweeqParameterRow {
+                GridLayout {
+                    spacing: 10px;
                     TweeqButton {
+                        row: 0; col: 0;
                         preferred-width: 106px; horizontal-stretch: 1;
                         label: root.code-readonly ? "Edit code" : "Read only"; light: root.light;
                         activated => { root.toggle-code-readonly(); }
                     }
                     TweeqButton {
+                        row: 0; col: 1;
                         preferred-width: 106px; horizontal-stretch: 1;
                         label: "Cancel form"; light: root.light; activated => { form.cancel(); }
                     }
                     Rectangle {
+                        row: content.width < 300px ? 1 : 0;
+                        col: content.width < 300px ? 0 : 2;
+                        colspan: content.width < 300px ? 2 : 1;
                         preferred-width: 106px; min-width: 24px; horizontal-stretch: 1;
+                        height: 24px;
                         open-code := TweeqButton {
                             label: "Code popup"; light: root.light;
                             activated => { self.focus(); code-popup.show(); }
@@ -573,14 +630,17 @@ export component Gallery inherits Window {
                     }
                 }
             }
-            form := TweeqComplex {
-                title: "Layer properties"; fields: root.complex-fields; light: root.light;
-                viewport-width: root.width; viewport-height: root.height; smpte <=> root.smpte;
-                scroll-parent(dy) => { root.scroll-gallery(dy); }
-                commit-code(key, language, draft) => { return root.commit-code(key, language, draft); }
-                cancel-object => { root.cancel-form(); }
+            VerticalLayout {
+                padding-top: 24px;
+                form := TweeqComplex {
+                    title: "Layer properties"; fields: root.complex-fields; light: root.light;
+                    viewport-width: root.width; viewport-height: root.height; smpte <=> root.smpte;
+                    scroll-parent(dy) => { root.scroll-gallery(dy); }
+                    commit-code(key, language, draft) => { return root.commit-code(key, language, draft); }
+                    cancel-object => { root.cancel-form(); }
+                }
             }
-            TweeqParameterRow {
+            ParameterRow {
                 TweeqParameterLabel { text: "Numeric Shuffle"; light: root.light; }
                 TweeqShuffle {
                     label: "Generate a number"; light: root.light;
@@ -596,23 +656,23 @@ export component Gallery inherits Window {
         }
         workspace := WorkspaceExamples {
             x: (scroll.visible-width - self.width) / 2;
-            y: content.preferred-height;
-            width: min(480px, max(0px, scroll.visible-width - 24px));
+            y: content.y + content.height + root.section-gap;
+            width: root.page-width;
             height: self.preferred-height;
             light: root.light;
         }
         modal-demo := ModalExamples {
             x: (scroll.visible-width - self.width) / 2;
-            y: content.preferred-height + workspace.preferred-height;
-            width: min(480px, max(0px, scroll.visible-width - 24px));
+            y: workspace.y + workspace.height + root.section-gap;
+            width: root.page-width;
             height: self.preferred-height;
             viewport-width: root.width; viewport-height: root.height;
             light: root.light;
         }
         tool-entries := AppToolEntries {
             x: (scroll.visible-width - self.width) / 2;
-            y: content.preferred-height + workspace.preferred-height + modal-demo.preferred-height;
-            width: min(480px, max(0px, scroll.visible-width - 24px));
+            y: modal-demo.y + modal-demo.height + root.section-gap;
+            width: root.page-width;
             height: self.preferred-height;
             light: root.light;
             status: tools.status;

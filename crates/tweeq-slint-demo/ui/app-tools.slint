@@ -14,20 +14,25 @@ export component AppToolEntries inherits VerticalLayout {
     callback open-palette();
     callback replace-pane();
     private property <color> ink: light ? #1c2024 : #edeef0;
-    spacing: 7px; padding-bottom: 14px;
+    private property <bool> stack-actions: self.width < 390px;
+    spacing: 20px;
     Text { text: "App tools"; font-size: 20px; font-weight: 600; color: root.ink; }
-    Text { text: root.status; color: root.ink; overflow: elide; }
-    HorizontalLayout {
-        spacing: 4px;
+    Text { text: root.status; color: root.ink; wrap: word-wrap; }
+    GridLayout {
+        spacing: 8px;
         TweeqButton {
+            row: 0; col: 0;
             label: "Floating pane"; light: root.light;
             activated => { self.focus(); root.toggle-pane(); }
         }
         TweeqButton {
+            row: 0; col: 1;
             label: "Command palette"; light: root.light;
             activated => { self.focus(); root.open-palette(); }
         }
         TweeqButton {
+            row: root.stack-actions ? 1 : 0; col: root.stack-actions ? 0 : 2;
+            colspan: root.stack-actions ? 2 : 1;
             label: "Replace pane size"; light: root.light;
             activated => { self.focus(); root.replace-pane(); }
         }
@@ -42,6 +47,7 @@ export component GalleryTools inherits Rectangle {
         round(saved.width / 1px) + "×" + round(saved.height / 1px) + " · Resize " + finishes + "/" + cancels +
         " · Timeline " + clips;
     private property <bool> pane-open;
+    private property <length> pane-inset: self.width < 520px ? 8px : 0px;
     private property <TweeqFloatingPosition> saved: { anchor: TweeqFloatingAnchor.right-top, width: 400px, height: 400px };
     private property <int> finishes;
     private property <int> cancels;
@@ -66,15 +72,17 @@ export component GalleryTools inherits Rectangle {
     public function cancel-overlays() { palette.close(); pane.cancel-resize(); }
     public function cancel-capture() { pane.cancel-resize(); }
     public function hit-pane(x: length, y: length) -> bool {
-        return pane-open && x >= pane.bounds.x && x < pane.bounds.x + pane.bounds.width
-            && y >= pane.bounds.y && y < pane.bounds.y + pane.bounds.height;
+        let origin = pane.absolute-position;
+        return pane-open && x >= origin.x + pane.bounds.x && x < origin.x + pane.bounds.x + pane.bounds.width
+            && y >= origin.y + pane.bounds.y && y < origin.y + pane.bounds.y + pane.bounds.height;
     }
     public function replace-pane() {
         saved = { anchor: TweeqFloatingAnchor.left-bottom, width: 320px, height: 280px };
     }
 
     pane := TweeqPaneFloating {
-        width: root.width; height: root.height;
+        x: root.pane-inset;
+        width: max(0px, root.width - 2 * root.pane-inset); height: root.height;
         visible: root.pane-open; light: root.light;
         enabled: !root.modal-active && !palette.is-open;
         title: "Floating timeline"; titlebar-inset: 24px;

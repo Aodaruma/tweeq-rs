@@ -43,11 +43,12 @@ export component WorkspaceExamples inherits VerticalLayout {
     private property <int> zoom-changes;
     private property <int> zoom-finishes;
     private property <string> last-hit: "–";
+    private property <bool> stack-rulers: self.width < 440px;
+    private property <bool> stack-actions: self.width < 320px;
     public function cancel-zoom() { timeline.cancel-pending-zoom(); }
     public function outside-press(x: length, y: length) { panels.outside-press(x, y); }
     public function dismiss-transient() -> bool { return panels.dismiss-transient(); }
-    spacing: 7px;
-    padding-bottom: 14px;
+    spacing: 20px;
 
     Text {
         text: "Workspace";
@@ -59,60 +60,69 @@ export component WorkspaceExamples inherits VerticalLayout {
         text: "Ruler · 10–30 · Value " + GalleryWorkspace.ruler-value;
         color: root.light ? #1c2024 : #edeef0;
     }
-    ruler := TweeqRuler {
-        min-width: 200px; max-width: 200px;
-        height: 24px;
-        light: root.light;
-        valid: GalleryWorkspace.ruler-valid;
-        marks: GalleryWorkspace.ruler-marks;
-        background: root.light ? #f9f9fc : #222225;
-        resized(width) => { GalleryWorkspace.ruler-resized(width); }
-        value-at-x(x) => { return GalleryWorkspace.ruler-value-at(x); }
-        drag-started => { GalleryWorkspace.ruler-begin(); }
-        drag(value) => { GalleryWorkspace.ruler-drag(value); }
-        drag-ended(cancelled) => { GalleryWorkspace.ruler-end(cancelled); }
-        Rectangle {
-            x: GalleryWorkspace.ruler-x * 1px - 3px;
-            y: 13px; width: 7px; height: 7px;
-            border-radius: 4px; background: #ef8243;
+    Rectangle {
+        height: root.stack-rulers ? 80px : 24px;
+        ruler := TweeqRuler {
+            x: 0px; y: 0px; width: 200px;
+            height: 24px;
+            light: root.light;
+            valid: GalleryWorkspace.ruler-valid;
+            marks: GalleryWorkspace.ruler-marks;
+            background: root.light ? #f9f9fc : #222225;
+            resized(width) => { GalleryWorkspace.ruler-resized(width); }
+            value-at-x(x) => { return GalleryWorkspace.ruler-value-at(x); }
+            drag-started => { GalleryWorkspace.ruler-begin(); }
+            drag(value) => { GalleryWorkspace.ruler-drag(value); }
+            drag-ended(cancelled) => { GalleryWorkspace.ruler-end(cancelled); }
+            Rectangle {
+                x: GalleryWorkspace.ruler-x * 1px - 3px;
+                y: 13px; width: 7px; height: 7px;
+                border-radius: 4px; background: #ef8243;
+            }
+        }
+        TweeqRuler {
+            x: root.stack-rulers ? 0px : 240px;
+            y: root.stack-rulers ? 56px : 0px; width: 200px;
+            height: 24px;
+            light: root.light;
+            valid: GalleryWorkspace.ruler-valid;
+            marks: GalleryWorkspace.custom-marks;
+            grid-x: GalleryWorkspace.ruler-grid;
+            background: root.light ? #f9f9fc : #222225;
+            value-at-x(x) => { return GalleryWorkspace.ruler-value-at(x); }
+            drag-started => { GalleryWorkspace.ruler-begin(); }
+            drag(value) => { GalleryWorkspace.ruler-drag(value); }
+            drag-ended(cancelled) => { GalleryWorkspace.ruler-end(cancelled); }
+            Rectangle {
+                x: GalleryWorkspace.ruler-x * 1px - 3px;
+                y: 13px; width: 7px; height: 7px;
+                border-radius: 4px; background: #ef8243;
+            }
         }
     }
-    TweeqRuler {
-        min-width: 200px; max-width: 200px;
-        height: 24px;
-        light: root.light;
-        valid: GalleryWorkspace.ruler-valid;
-        marks: GalleryWorkspace.custom-marks;
-        grid-x: GalleryWorkspace.ruler-grid;
-        background: root.light ? #f9f9fc : #222225;
-        value-at-x(x) => { return GalleryWorkspace.ruler-value-at(x); }
-        drag-started => { GalleryWorkspace.ruler-begin(); }
-        drag(value) => { GalleryWorkspace.ruler-drag(value); }
-        drag-ended(cancelled) => { GalleryWorkspace.ruler-end(cancelled); }
-        Rectangle {
-            x: GalleryWorkspace.ruler-x * 1px - 3px;
-            y: 13px; width: 7px; height: 7px;
-            border-radius: 4px; background: #ef8243;
-        }
-    }
-    Text {
-        text: "Timeline · " + GalleryWorkspace.timeline.status;
-        color: root.light ? #1c2024 : #edeef0;
-    }
-    HorizontalLayout {
+    Rectangle { height: 24px; }
+    VerticalLayout {
+        spacing: 8px;
         Text {
-            width: 64px;
-            text: "Zoom: " + root.zoom-changes;
-            color: root.light ? #60646c : #b0b4ba;
+            text: "Timeline · " + GalleryWorkspace.timeline.status;
+            color: root.light ? #1c2024 : #edeef0; wrap: word-wrap;
         }
-        Text {
-            width: 88px;
-            text: "Finished: " + root.zoom-finishes;
-            color: root.light ? #60646c : #b0b4ba;
-        }
-        Text {
-            text: "Hit: " + root.last-hit;
-            color: root.light ? #60646c : #b0b4ba;
+        HorizontalLayout {
+            spacing: 12px; alignment: start;
+            Text {
+                width: 64px;
+                text: "Zoom: " + root.zoom-changes;
+                color: root.light ? #60646c : #b0b4ba;
+            }
+            Text {
+                width: 88px;
+                text: "Finished: " + root.zoom-finishes;
+                color: root.light ? #60646c : #b0b4ba;
+            }
+            Text {
+                text: "Hit: " + root.last-hit;
+                color: root.light ? #60646c : #b0b4ba;
+            }
         }
     }
     timeline := TweeqTimeline {
@@ -159,11 +169,12 @@ export component WorkspaceExamples inherits VerticalLayout {
             activated => { root.last-hit = "right"; }
         }
     }
-    HorizontalLayout {
-        spacing: 4px;
-        TweeqButton { label: "Center 5"; light: root.light; activated => { GalleryWorkspace.timeline-center(); } }
-        TweeqButton { label: "Show 2–14"; light: root.light; activated => { GalleryWorkspace.timeline-show-range(); } }
+    GridLayout {
+        spacing: 8px;
+        TweeqButton { row: 0; col: 0; label: "Center 5"; light: root.light; activated => { GalleryWorkspace.timeline-center(); } }
+        TweeqButton { row: 0; col: 1; label: "Show 2–14"; light: root.light; activated => { GalleryWorkspace.timeline-show-range(); } }
         TweeqButton {
+            row: root.stack-actions ? 1 : 0; col: root.stack-actions ? 0 : 2;
             label: "Reset"; light: root.light;
             activated => {
                 root.cancel-zoom();
@@ -171,6 +182,7 @@ export component WorkspaceExamples inherits VerticalLayout {
             }
         }
         TweeqButton {
+            row: root.stack-actions ? 1 : 0; col: root.stack-actions ? 1 : 3;
             label: root.timeline-open ? "Close" : "Open"; light: root.light;
             activated => {
                 root.cancel-zoom();
@@ -178,6 +190,7 @@ export component WorkspaceExamples inherits VerticalLayout {
             }
         }
     }
+    Rectangle { height: 24px; }
     panels := PanelExamples {
         light: root.light;
         tab-neighbor(items, id, forward) => { return GalleryWorkspace.tab-neighbor(items, id, forward); }

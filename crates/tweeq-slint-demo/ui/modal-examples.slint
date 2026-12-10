@@ -31,8 +31,8 @@ export component ModalExamples inherits VerticalLayout {
     private property <int> outside-hits;
     private property <string> simple-code: "// Dialog notes";
     private property <string> tab-id: "form";
-    spacing: 7px;
-    padding-bottom: 14px;
+    private property <bool> stack-actions: self.width < 408px;
+    spacing: 20px;
 
     public function shortcut() {
         if !modal-active { shortcuts += 1; }
@@ -44,27 +44,34 @@ export component ModalExamples inherits VerticalLayout {
     }
 
     Text { text: "Dialogs"; color: root.ink; font-size: 20px; font-weight: 600; }
-    Text {
-        text: "Background: " + root.background-hits + " · F2: " + root.shortcuts +
-            " · Modal child: " + root.foreground-hits + " · Outside: " + root.outside-hits;
-        color: root.ink;
+    VerticalLayout {
+        spacing: 8px;
+        Text {
+            text: "Background: " + root.background-hits + " · F2: " + root.shortcuts +
+                " · Modal child: " + root.foreground-hits + " · Outside: " + root.outside-hits;
+            color: root.ink; wrap: word-wrap;
+        }
+        Text { text: GalleryModal.current-value; color: root.ink; wrap: word-wrap; }
     }
-    Text { text: GalleryModal.current-value; color: root.ink; overflow: elide; }
-    HorizontalLayout {
-        spacing: 4px;
+    GridLayout {
+        spacing: 8px;
         TweeqButton {
+            row: 0; col: 0;
             label: "Modal"; light: root.light;
             activated => { self.focus(); plain.show(); }
         }
         TweeqButton {
+            row: 0; col: 1;
             label: "Modal form"; light: root.light;
             activated => { self.focus(); form.show(); }
         }
         TweeqButton {
+            row: root.stack-actions ? 1 : 0; col: root.stack-actions ? 0 : 2;
             label: "Modal tabs"; light: root.light;
             activated => { self.focus(); root.tab-id = "form"; tabs.show(); }
         }
         TweeqButton {
+            row: root.stack-actions ? 1 : 0; col: root.stack-actions ? 1 : 3;
             label: "Background"; light: root.light;
             activated => { if !root.modal-active { self.focus(); root.background-hits += 1; } }
         }
@@ -81,9 +88,9 @@ export component ModalExamples inherits VerticalLayout {
                 content-width: self.visible-width; content-height: controls.preferred-height;
                 controls := VerticalLayout {
                     x: 0px; y: 0px; width: parent.width; height: self.preferred-height;
-                    spacing: 7px;
+                    spacing: 12px;
                     HorizontalLayout {
-                        spacing: 7px;
+                        spacing: 10px;
                         TweeqButton {
                             label: "Modal child"; light: root.light;
                             activated => { self.focus(); root.foreground-hits += 1; }

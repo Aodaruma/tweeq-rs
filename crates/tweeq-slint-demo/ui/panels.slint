@@ -18,8 +18,9 @@ export component PanelExamples inherits VerticalLayout {
     private property <string> tab-id: "general";
     private property <int> general-hits;
     private property <int> clips-hits;
-    spacing: 7px;
-    padding-bottom: 14px;
+    private property <bool> stack-actions: self.width < 340px;
+    private property <bool> stack-expandables: self.width < 308px;
+    spacing: 20px;
 
     public function outside-press(x: length, y: length) {
         hover-pane.outside-press(x, y);
@@ -32,20 +33,28 @@ export component PanelExamples inherits VerticalLayout {
         text: "Split · stored " + Math.round(root.split-size.value) +
             (root.split-size.mode == TweeqSplitMode.percent ? "%" : "px") +
             " · " + root.split-action + " · Child: " + root.split-hits;
-        color: root.ink;
+        color: root.ink; wrap: word-wrap;
     }
-    HorizontalLayout {
-        spacing: 4px;
+    GridLayout {
+        spacing: 8px;
         TweeqButton {
+            row: 0; col: 0;
             label: "50%"; light: root.light;
             activated => { root.split-size = { mode: TweeqSplitMode.percent, value: 50 }; }
         }
         TweeqButton {
+            row: 0; col: 1;
             label: "Fixed second"; light: root.light;
             activated => { root.split-size = { mode: TweeqSplitMode.fixed-second, value: 90 }; }
         }
-        TweeqButton { label: root.narrow ? "Widen" : "Narrow"; light: root.light; activated => { root.narrow = !root.narrow; } }
-        TweeqButton { label: root.vertical-split ? "Horizontal" : "Vertical"; light: root.light; activated => { root.vertical-split = !root.vertical-split; } }
+        TweeqButton {
+            row: root.stack-actions ? 1 : 0; col: root.stack-actions ? 0 : 2;
+            label: root.narrow ? "Widen" : "Narrow"; light: root.light; activated => { root.narrow = !root.narrow; }
+        }
+        TweeqButton {
+            row: root.stack-actions ? 1 : 0; col: root.stack-actions ? 1 : 3;
+            label: root.vertical-split ? "Horizontal" : "Vertical"; light: root.light; activated => { root.vertical-split = !root.vertical-split; }
+        }
     }
     Rectangle {
         height: 112px;
@@ -84,12 +93,13 @@ export component PanelExamples inherits VerticalLayout {
             }
         }
     }
+    Rectangle { height: 24px; }
     Text {
         text: "Expandable · Child: " + root.popup-hits + " · Background: " + root.background-hits;
-        color: root.ink;
+        color: root.ink; wrap: word-wrap;
     }
     Rectangle {
-        height: 112px;
+        height: root.stack-expandables ? 264px : 148px;
         background: root.light ? #eef1f5 : #22262a;
         hover-pane := TweeqPaneExpandable {
             x: 8px; y: 4px;
@@ -104,7 +114,8 @@ export component PanelExamples inherits VerticalLayout {
         }
         Text { x: 48px; y: 12px; text: "Hover"; color: root.ink; }
         persistent-pane := TweeqPaneExpandable {
-            x: 150px; y: 4px;
+            x: root.stack-expandables ? 8px : 158px;
+            y: root.stack-expandables ? 120px : 4px;
             panel-x: 0px; panel-width: 134px; panel-height: 67px;
             label: "Persistent pane"; light: root.light; persistent: true;
             Text { x: 8px; y: 5px; text: "Persistent panel"; color: root.ink; }
@@ -114,16 +125,17 @@ export component PanelExamples inherits VerticalLayout {
                 activated => { root.popup-hits += 1; }
             }
         }
-        Text { x: 190px; y: 12px; text: "Persistent"; color: root.ink; }
+        Text { x: persistent-pane.x + 40px; y: persistent-pane.y + 8px; text: "Persistent"; color: root.ink; }
         TweeqButton {
-            x: parent.width - self.width - 8px; y: 70px; width: 106px; height: 24px;
+            x: parent.width - self.width - 8px; y: parent.height - 36px; width: 106px; height: 24px;
             label: "Background"; light: root.light;
             activated => { self.focus(); root.background-hits += 1; }
         }
     }
+    Rectangle { height: 24px; }
+    Text { text: "Tabs · " + tabs.selected-id + " · General: " + root.general-hits + " · Clips: " + root.clips-hits; color: root.ink; wrap: word-wrap; }
     HorizontalLayout {
-        spacing: 8px;
-        Text { text: "Tabs · " + tabs.selected-id + " · General: " + root.general-hits + " · Clips: " + root.clips-hits; color: root.ink; }
+        alignment: start;
         TweeqButton { label: root.vertical-tabs ? "Horizontal tabs" : "Vertical tabs"; light: root.light; activated => { root.vertical-tabs = !root.vertical-tabs; } }
     }
     tabs := TweeqTabs {
@@ -151,7 +163,7 @@ export component PanelExamples inherits VerticalLayout {
             visible: tabs.selected-id == "clips";
             background: root.light ? #edf4ef : #252c26;
             TweeqButton {
-                x: 140px; y: 8px; width: 112px; height: 24px;
+                x: max(8px, min(140px, parent.width - self.width - 8px)); y: 8px; width: 112px; height: 24px;
                 label: "Clips child"; light: root.light;
                 activated => { self.focus(); root.clips-hits += 1; }
             }

@@ -1204,6 +1204,11 @@ fn start_web() -> Result<(), slint::PlatformError> {
     let controller = connect(&window);
     controller.pointer.install_web(&controller);
     window.show()?;
+    let fragment = js_sys::Reflect::get(&js_sys::global(), &"location".into())
+        .and_then(|location| js_sys::Reflect::get(&location, &"hash".into()));
+    if fragment.is_ok_and(|hash| hash == "#workspace") {
+        window.invoke_open_workspace();
+    }
     slint::run_event_loop()
 }
 
