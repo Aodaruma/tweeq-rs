@@ -107,12 +107,19 @@ component TranslateGuide inherits Rectangle {
     in property <bool> y-only;
     in property <bool> fast;
     in property <bool> fine;
+    in property <bool> active;
+    out property <bool> showing: reveal > 0;
+    private property <float> reveal: active ? 1 : 0;
     private property <float> scale: fast ? 0.5 : fine ? 4 : 2;
     private property <float> pitch: 10 * scale;
     private property <TweeqPalette> palette: TweeqStyle.palette(light);
     width: 24px; height: 24px;
+    visible: showing;
+    animate reveal { duration: 150ms; easing: cubic-bezier(0.4, 0, 0.2, 1); }
+    animate scale { duration: 120ms; easing: ease-out; }
     Rectangle {
         x: -138px; y: -138px; width: 300px; height: 300px;
+        transform-scale: root.reveal;
         private property <length> left: root.edge(root.bounds.min-x, root.view.x, root.bounds.has-min-x, 0px);
         private property <length> right: root.edge(root.bounds.max-x, root.view.x, root.bounds.has-max-x, 300px);
         private property <length> top: root.edge(root.bounds.min-y, root.view.y, root.bounds.has-min-y, 0px);
@@ -141,8 +148,10 @@ component TranslateGuide inherits Rectangle {
         return limited ? clamp((150 + (bound - value) * scale) * 1px, 0px, 300px) : fallback;
     }
     Rectangle {
-        x: (24px - self.width) / 2; y: -25px;
+        x: (24px - self.width) / 2; y: -20px - 5px * root.reveal;
         width: readout.preferred-width + 10px; height: 20px;
+        opacity: root.reveal;
+        transform-scale: 0.5 + 0.5 * root.reveal;
         border-radius: 6px; border-width: 1px; border-color: root.palette.border;
         background: root.light ? #fcfcfdd9 : #191919d9;
         readout := Text {
@@ -162,6 +171,7 @@ export component TweeqTranslate inherits Rectangle {
     in property <bool> enabled: true;
     in property <bool> show-guide: true;
     out property <bool> dragging: scrub.dragging && view.active;
+    out property <bool> showing-guide: guide.showing;
     out property <bool> x-only: TweeqHeldKeys.x || local-x;
     out property <bool> y-only: TweeqHeldKeys.y || local-y;
     private property <bool> local-x;
@@ -173,7 +183,7 @@ export component TweeqTranslate inherits Rectangle {
     height: 24px;
     border-radius: 4px;
     background: !enabled ? palette.input : scrub.has-hover ? palette.accent-hover : palette.accent;
-    z: dragging ? 1 : 0;
+    z: dragging || showing-guide ? 1 : 0;
     forward-focus: keys;
     accessible-role: button;
     accessible-label: "Translate";
@@ -186,7 +196,8 @@ export component TweeqTranslate inherits Rectangle {
     }
     changed x-only => { notify-axis(); }
     changed y-only => { notify-axis(); }
-    if dragging && show-guide: TranslateGuide {
+    guide := TranslateGuide {
+        active: root.dragging && root.show-guide;
         view: root.view; bounds: root.bounds; light: root.light;
         x-only: root.x-only; y-only: root.y-only; fast: root.fast; fine: root.fine;
     }
@@ -242,6 +253,7 @@ export component TweeqPosition inherits HorizontalLayout {
     in property <bool> light: true;
     in property <bool> enabled: true;
     out property <bool> dragging: handle.dragging;
+    out property <bool> showing-guide: guide.showing;
     out property <Point> handle-position: handle.absolute-position;
     out property <length> axis-width: numbers.axis-width;
     pure public function axis-position(index: int) -> Point { return numbers.axis-position(index); }
@@ -263,8 +275,9 @@ export component TweeqPosition inherits HorizontalLayout {
             light: root.light;
             enabled: root.enabled;
         }
-        if root.dragging: TranslateGuide {
+        guide := TranslateGuide {
             x: -24px - root.spacing;
+            active: root.dragging;
             view: root.view; bounds: root.bounds; light: root.light;
             x-only: handle.x-only; y-only: handle.y-only;
             fast: TweeqHeldKeys.shift; fine: TweeqHeldKeys.alt;

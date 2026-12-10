@@ -26,6 +26,9 @@ export struct GalleryRow {
     suffix: string,
     number: TweeqNumberView,
     rotation: float,
+    rotary-x: float,
+    rotary-y: float,
+    rotary-active: bool,
     step-fraction: float,
     range-side: int,
     has-default: bool,
@@ -264,15 +267,20 @@ export component Gallery inherits Window {
             unbounded-number := GalleryNumberRow { data: root.rows[1]; light: root.light; }
             precise := GalleryNumberRow { data: root.rows[2]; light: root.light; }
             ParameterRow {
+                z: angle.dragging ? 1 : 0;
                 ParameterLabel { text: root.rows[3].label; light: root.light; }
                 angle := TweeqAngle {
                     view: root.rows[3].number;
                     rotation: root.rows[3].rotation;
                     light: root.light;
                     angle-offset: 0;
+                    viewport-width: root.width; viewport-height: root.height;
+                    pointer-offset: { x: root.rows[3].rotary-x * 1px, y: root.rows[3].rotary-y * 1px };
+                    gesture-active: root.rows[3].rotary-active;
                 }
             }
             ParameterRow {
+                z: compact-angle.dragging ? 1 : 0;
                 ParameterLabel { text: root.rows[4].label; light: root.light; }
                 compact-angle := TweeqAngle {
                     width: 96px;
@@ -280,6 +288,9 @@ export component Gallery inherits Window {
                     rotation: root.rows[4].rotation;
                     light: root.light;
                     angle-offset: 0;
+                    viewport-width: root.width; viewport-height: root.height;
+                    pointer-offset: { x: root.rows[4].rotary-x * 1px, y: root.rows[4].rotary-y * 1px };
+                    gesture-active: root.rows[4].rotary-active;
                 }
                 Rectangle {}
             }
@@ -508,14 +519,14 @@ export component Gallery inherits Window {
                 }
             }
             geometry-grid := ParameterGrid {
-                z: translate.dragging || position.dragging ? 1 : 0;
+                z: translate.showing-guide || position.showing-guide ? 1 : 0;
                 TweeqParameterHeading { label: "Geometry"; light: root.light; }
                 ParameterRow {
                     TweeqParameterLabel { text: "Vec"; width: geometry-grid.label-width; light: root.light; }
                     vector := TweeqVec { axes: root.vector-axes; light: root.light; }
                 }
                 ParameterRow {
-                    z: translate.dragging ? 1 : 0;
+                    z: translate.showing-guide ? 1 : 0;
                     TweeqParameterLabel { text: "Translate"; width: geometry-grid.label-width; light: root.light; }
                     translate := TweeqTranslate { view: root.translate-view; bounds: root.translate-bounds; light: root.light; }
                     Text {
@@ -527,7 +538,7 @@ export component Gallery inherits Window {
                     Rectangle { horizontal-stretch: 1; }
                 }
                 ParameterRow {
-                    z: position.dragging ? 1 : 0;
+                    z: position.showing-guide ? 1 : 0;
                     TweeqParameterLabel { text: "Position"; width: geometry-grid.label-width; light: root.light; }
                     position := TweeqPosition {
                         axes: root.position-axes; view: root.position-view; bounds: root.position-bounds; light: root.light;

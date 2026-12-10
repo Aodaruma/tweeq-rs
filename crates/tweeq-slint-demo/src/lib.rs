@@ -327,7 +327,10 @@ impl State {
             TweeqAction::Move => {
                 self.drag_motion(id, [input.dx, input.dy], modifiers, input.color_mode)
             }
-            TweeqAction::Modifiers => self.drag_motion(id, [0.0; 2], modifiers, input.color_mode),
+            TweeqAction::Modifiers => {
+                self.editor.set_rotary_absolute(id, input.control);
+                self.drag_motion(id, [0.0; 2], modifiers, input.color_mode)
+            }
             TweeqAction::Finish => self.editor.commit_scrub(id) || self.editor.commit_color(id),
             TweeqAction::Cancel => {
                 self.editor.cancel_from(id);
@@ -548,6 +551,8 @@ impl State {
                 .editor
                 .number_view(ParamId::from_u64(id))
                 .expect("registered row");
+            let rotary_pointer = self.editor.rotary_pointer_offset(ParamId::from_u64(id));
+            let [pointer_x, pointer_y] = rotary_pointer.unwrap_or_default();
             GalleryRow {
                 label: label.into(),
                 suffix: suffix.into(),
@@ -579,6 +584,9 @@ impl State {
                 } else {
                     0.0
                 },
+                rotary_x: pointer_x as f32,
+                rotary_y: pointer_y as f32,
+                rotary_active: rotary_pointer.is_some(),
                 number: TweeqNumberView {
                     key: id.to_string().into(),
                     display: view.display.into(),

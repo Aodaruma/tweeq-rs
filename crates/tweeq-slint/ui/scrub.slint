@@ -7,7 +7,11 @@ export component ScrubArea inherits TouchArea {
     in property <bool> relative: true;
     in property <bool> bar: true;
     in property <length> full-width: self.width;
+    in property <length> full-height: self.height;
+    in property <length> input-x: self.mouse-x;
+    in property <length> input-y: self.mouse-y;
     in property <float> angle-offset: -90;
+    in property <int> rotary-mode: -1;
     in property <bool> fine;
     in property <bool> allow-fine: true;
     in property <bool> fast;
@@ -16,7 +20,8 @@ export component ScrubArea inherits TouchArea {
     out property <bool> dragging: active;
     out property <float> press-x: start-x;
     out property <float> press-y: start-y;
-    out property <bool> absolute-angle: rotary-absolute;
+    out property <bool> absolute-angle: is-rotary && (rotary-mode < 0 ? rotary-absolute : rotary-mode == 1);
+    out property <TweeqColorMode> active-color-mode;
     pure callback relative-at(float, float) -> bool;
     callback tap();
     callback focus-drag();
@@ -31,6 +36,7 @@ export component ScrubArea inherits TouchArea {
     private property <float> last-x;
     private property <float> last-y;
     private property <bool> rotary-absolute;
+    private property <bool> is-rotary: begin-action == TweeqAction.begin-rotary;
 
     relative-at(x, y) => { return relative; }
 
@@ -42,14 +48,34 @@ export component ScrubArea inherits TouchArea {
 
     function notify-modifiers() {
         if active {
+            active-color-mode = effective-color-mode(fine, fast);
             send-input({ key: param-key, action: TweeqAction.modifiers,
-                snap: snap, color-mode: effective-color-mode(fine, fast), alt: fine, shift: fast });
+                snap: snap, color-mode: active-color-mode, alt: fine, shift: fast, control: absolute-angle });
         }
     }
     changed snap => { notify-modifiers(); }
     changed color-mode => { notify-modifiers(); }
     changed fine => { notify-modifiers(); }
     changed fast => { notify-modifiers(); }
+    changed absolute-angle => { if is-rotary { notify-modifiers(); } }
+
+    function start(alt: bool, shift: bool, mouse: bool) {
+        let relative-press = relative-at(start-x, start-y);
+        rotary-absolute = is-rotary && !relative-press;
+        let capture-relative = is-rotary ? !absolute-angle : relative-press;
+        active-color-mode = effective-color-mode(alt, shift);
+        focus-drag();
+        active = send-input({
+            key: param-key, action: begin-action, x: start-x, y: start-y,
+            width: full-width / 1px, height: full-height / 1px,
+            shift: shift, alt: allow-fine && alt, snap: snap,
+            control: is-rotary ? absolute-angle : relative-press,
+            dx: is-rotary ? angle-offset : 0,
+            text: bar ? "" : "no-bar",
+            capture: capture-relative && (!bar || begin-action != TweeqAction.begin-number) && mouse,
+            color-mode: active-color-mode,
+        });
+    }
 
     public function abort() {
         let was-active = active;
@@ -66,39 +92,35 @@ export component ScrubArea inherits TouchArea {
     pointer-event(event) => {
         if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
             down = true;
-            start-x = self.mouse-x / 1px;
-            start-y = self.mouse-y / 1px;
+            start-x = input-x / 1px;
+            start-y = input-y / 1px;
             last-x = start-x;
             last-y = start-y;
+            if is-rotary && !event.modifiers.control && !event.modifiers.meta && !event.modifiers.shift {
+                let shift = fast || event.modifiers.shift;
+                let alt = fine || event.modifiers.alt;
+                start(alt, shift, event.touch-finger-id == 0);
+                if active && absolute-angle {
+                    send-input({ key: param-key, action: TweeqAction.move, x: start-x, y: start-y,
+                        alt: allow-fine && alt, shift: shift, snap: snap, color-mode: active-color-mode });
+                }
+            }
         }
         if event.kind == PointerEventKind.move && down {
-            let x = self.mouse-x / 1px;
-            let y = self.mouse-y / 1px;
+            let x = input-x / 1px;
+            let y = input-y / 1px;
             let shift = fast || event.modifiers.shift;
             let alt = fine || event.modifiers.alt;
+            active-color-mode = effective-color-mode(alt, shift);
             if !active && Math.abs(x - start-x) + Math.abs(y - start-y) >= drag-threshold {
-                let is-relative = relative-at(start-x, start-y);
-                let rotary = begin-action == TweeqAction.begin-rotary;
-                rotary-absolute = rotary && !is-relative;
-                focus-drag();
-                active = send-input({
-                    key: param-key, action: begin-action, x: start-x, y: start-y,
-                    width: full-width / 1px, height: self.height / 1px,
-                    shift: shift, alt: allow-fine && alt, snap: snap,
-                    control: rotary ? rotary-absolute : is-relative,
-                    dx: rotary ? angle-offset : 0,
-                    text: bar ? "" : "no-bar",
-                    capture: is-relative && (!bar || begin-action != TweeqAction.begin-number)
-                        && event.touch-finger-id == 0,
-                    color-mode: effective-color-mode(alt, shift),
-                });
+                start(alt, shift, event.touch-finger-id == 0);
             }
             if active {
                 send-input({
                     key: param-key, action: TweeqAction.move, x: x, y: y,
                     dx: x - last-x, dy: y - last-y, shift: shift,
                     alt: allow-fine && alt, snap: snap,
-                    color-mode: effective-color-mode(alt, shift),
+                    color-mode: active-color-mode,
                 });
                 last-x = x;
                 last-y = y;

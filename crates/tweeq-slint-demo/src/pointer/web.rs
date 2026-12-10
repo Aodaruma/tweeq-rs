@@ -302,9 +302,21 @@ impl Controller {
                 self.pointer.phase.set(Phase::Releasing);
                 web.release();
             }
-            (Phase::Locked(_), false) => {
+            (Phase::Locked(id), false) => {
                 self.pointer.phase.set(Phase::Idle);
+                let rotary = self
+                    .state
+                    .borrow()
+                    .editor
+                    .rotary_pointer_offset(id)
+                    .is_some();
                 self.cancel();
+                // An external DOM event must wake Winit even if a redraw is already pending.
+                if rotary {
+                    let _ = self
+                        .window
+                        .upgrade_in_event_loop(|window| window.window().request_redraw());
+                }
                 return;
             }
             (Phase::Pending(_) | Phase::Releasing, false) => self.pointer.phase.set(Phase::Idle),

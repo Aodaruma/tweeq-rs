@@ -324,13 +324,15 @@ export component TweeqColor inherits Rectangle {
         : key-b || TweeqHeldKeys.b ? TweeqColorMode.blue
         : alpha && (key-a || key-alt || TweeqHeldKeys.a) ? TweeqColorMode.alpha : TweeqColorMode.saturation-value;
     private property <brush> hue-strip: @linear-gradient(90deg, #f00 0%, #ff0 16.667%, #0f0 33.333%, #0ff 50%, #00f 66.667%, #f0f 83.333%, #f00 100%);
-    private property <bool> overlay-pad: key-mode == TweeqColorMode.saturation-value;
-    private property <bool> overlay-value: key-mode == TweeqColorMode.value;
-    private property <bool> overlay-hue: key-mode == TweeqColorMode.hue;
-    private property <float> overlay-channel: key-mode == TweeqColorMode.red ? view.red
-        : key-mode == TweeqColorMode.green ? view.green
-        : key-mode == TweeqColorMode.blue ? view.blue
-        : key-mode == TweeqColorMode.alpha ? view.alpha
+    private property <TweeqColorMode> overlay-mode: swatch-input.active-color-mode;
+    private property <bool> overlay-pad: overlay-mode == TweeqColorMode.saturation-value;
+    private property <bool> overlay-value: overlay-mode == TweeqColorMode.value;
+    private property <bool> overlay-hue: overlay-mode == TweeqColorMode.hue;
+    private property <bool> overlay-hsv: overlay-pad || overlay-hue || overlay-value || overlay-mode == TweeqColorMode.saturation;
+    private property <float> overlay-channel: overlay-mode == TweeqColorMode.red ? view.red
+        : overlay-mode == TweeqColorMode.green ? view.green
+        : overlay-mode == TweeqColorMode.blue ? view.blue
+        : overlay-mode == TweeqColorMode.alpha ? view.alpha
         : overlay-hue ? view.hue : overlay-value ? view.value : view.saturation;
 
     min-height: 24px;
@@ -412,8 +414,8 @@ export component TweeqColor inherits Rectangle {
                 begin-action: TweeqAction.begin-relative-color;
                 color-mode: root.key-mode;
                 allow-fine: root.alpha;
-            fast: root.key-shift || TweeqHeldKeys.shift;
-            fine: root.key-alt || TweeqHeldKeys.alt;
+                fast: root.key-shift || TweeqHeldKeys.shift;
+                fine: root.key-alt || TweeqHeldKeys.alt;
                 mouse-cursor: self.dragging ? none : grab;
                 focus-drag => { keys.focus(); }
                 tap => {
@@ -449,11 +451,11 @@ export component TweeqColor inherits Rectangle {
     }
 
     if swatch-input.dragging: Rectangle {
-        x: swatch-input.press-x * 1px;
-        y: swatch-input.press-y * 1px;
+        x: swatch.width / 2;
+        y: swatch.height / 2;
         width: 0px;
         height: 0px;
-        if root.overlay-pad: Rectangle {
+        if root.overlay-hsv: Rectangle {
             x: -root.view.saturation * 240px;
             y: -(1 - root.view.value) * 240px;
             width: 240px;
@@ -461,16 +463,28 @@ export component TweeqColor inherits Rectangle {
             border-radius: 4px;
             border-width: 2px;
             border-color: root.view.pure-hue.with-alpha(0.6);
+            opacity: root.overlay-pad ? 1 : 0.1;
+            animate opacity { duration: 64ms; easing: cubic-bezier(0.4, 0, 0.2, 1); }
             Rectangle { x: 0px; y: 0px; width: parent.width; height: 2px; background: @linear-gradient(90deg, white, root.view.pure-hue); }
             Rectangle { x: parent.width - 2px; y: 0px; width: 2px; height: parent.height; background: @linear-gradient(180deg, root.view.pure-hue, black); }
         }
-        if !root.overlay-pad: Rectangle {
+        if root.overlay-hsv: Path {
+            x: -120px; y: -4px; width: 240px; height: 240px;
+            fit: preserve;
+            stroke-width: 4px;
+            stroke: @conic-gradient(
+                #f00 0deg, #ff0 60deg, #0f0 120deg, #0ff 180deg, #00f 240deg, #f0f 300deg, #f00 360deg);
+            transform-rotation: -90deg - root.view.hue * 360deg;
+            commands: "M120 2 A118 118 0 0 1 120 238 A118 118 0 0 1 120 2 Z";
+            opacity: root.overlay-hue ? 1 : 0.1;
+            animate opacity { duration: 64ms; easing: cubic-bezier(0.4, 0, 0.2, 1); }
+        }
+        if !root.overlay-pad && !root.overlay-hue: Rectangle {
             x: root.overlay-value ? -6px : -240px * root.overlay-channel;
             y: root.overlay-value ? -240px * (1 - root.overlay-channel) : -6px;
             width: root.overlay-value ? 12px : 240px;
             height: root.overlay-value ? 240px : 12px;
-            background: root.overlay-hue ? root.hue-strip
-                : root.overlay-value ? @linear-gradient(180deg, root.view.pure-hue, black)
+            background: root.overlay-value ? @linear-gradient(180deg, root.view.pure-hue, black)
                 : @linear-gradient(90deg, root.palette.input, root.view.rgba.with-alpha(1));
             border-radius: 4px;
         }
@@ -480,7 +494,7 @@ export component TweeqColor inherits Rectangle {
             width: 43.2px;
             height: 43.2px;
             border-radius: 21.6px;
-            background: root.key-mode == TweeqColorMode.alpha ? root.view.rgba : root.view.rgba.with-alpha(1);
+            background: root.overlay-mode == TweeqColorMode.alpha ? root.view.rgba : root.view.rgba.with-alpha(1);
         }
         Rectangle {
             x: 26px;
@@ -495,10 +509,10 @@ export component TweeqColor inherits Rectangle {
                 text: root.overlay-pad
                     ? "Sat " + (root.view.saturation * 100).to-fixed(1) + "%   Val " + (root.view.value * 100).to-fixed(1) + "%"
                     : root.overlay-hue ? "Hue " + (root.view.hue * 360).to-fixed(1) + "°"
-                    : root.key-mode == TweeqColorMode.red ? "R " + (root.view.red * 255).to-fixed(0)
-                    : root.key-mode == TweeqColorMode.green ? "G " + (root.view.green * 255).to-fixed(0)
-                    : root.key-mode == TweeqColorMode.blue ? "B " + (root.view.blue * 255).to-fixed(0)
-                    : (root.key-mode == TweeqColorMode.alpha ? "α " : root.overlay-value ? "Val " : "Sat ")
+                    : root.overlay-mode == TweeqColorMode.red ? "R " + (root.view.red * 255).to-fixed(0)
+                    : root.overlay-mode == TweeqColorMode.green ? "G " + (root.view.green * 255).to-fixed(0)
+                    : root.overlay-mode == TweeqColorMode.blue ? "B " + (root.view.blue * 255).to-fixed(0)
+                    : (root.overlay-mode == TweeqColorMode.alpha ? "α " : root.overlay-value ? "Val " : "Sat ")
                         + (root.overlay-channel * 100).to-fixed(1) + "%";
                 color: root.palette.text;
                 font-size: 12px;

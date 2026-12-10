@@ -53,6 +53,8 @@ export component TweeqTimecode inherits Rectangle {
     private property <length> advance: glyph.preferred-width;
     private property <length> digits-left: 22px + (max(0px, self.width - 26px) - view.smpte-length * advance) / 2;
     private property <TweeqPalette> palette: TweeqStyle.palette(light);
+    private property <float> guide-reveal: dragging ? 1 : 0;
+    animate guide-reveal { duration: dragging ? 150ms : 0ms; easing: cubic-bezier(0.4, 0, 0.2, 1); }
     min-height: 24px; max-height: 24px; min-width: 90px; preferred-width: 224px;
     border-radius: 4px;
     background: scrub.has-hover ? palette.input-hover : palette.input;
@@ -108,9 +110,12 @@ export component TweeqTimecode inherits Rectangle {
         if !enabled { end-editor(false); scrub.abort(); format-menu.close(); }
     }
 
-    if dragging: Rectangle {
+    Rectangle {
         x: root.width / 2 - 180px; y: -168px;
         width: 360px; height: 360px;
+        visible: root.guide-reveal > 0 && root.dragging;
+        opacity: root.guide-reveal;
+        transform-scale: 0.5 + 0.5 * root.guide-reveal;
         private property <int> ticks: root.unit == 0 ? clamp(root.view.fps, 1, 120) : 12;
         for index in ticks: ClockMark {
             width: 360px; height: 360px;

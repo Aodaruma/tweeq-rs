@@ -7,12 +7,14 @@ component RadialLine inherits Path {
     in property <angle> bearing;
     in property <float> inner;
     in property <float> outer;
-    x: 12px;
-    y: 12px;
-    width: 0px;
-    height: 0px;
-    MoveTo { x: Math.cos(root.bearing) * root.inner; y: Math.sin(root.bearing) * root.inner; }
-    LineTo { x: Math.cos(root.bearing) * root.outer; y: Math.sin(root.bearing) * root.outer; }
+    private property <float> center: max(inner, outer) + 2;
+    x: (12 - center) * 1px;
+    y: self.x;
+    width: 2 * center * 1px;
+    height: self.width;
+    fit: preserve;
+    MoveTo { x: root.center + Math.cos(root.bearing) * root.inner; y: root.center + Math.sin(root.bearing) * root.inner; }
+    LineTo { x: root.center + Math.cos(root.bearing) * root.outer; y: root.center + Math.sin(root.bearing) * root.outer; }
 }
 
 export component TweeqAngle inherits Rectangle {
@@ -24,6 +26,11 @@ export component TweeqAngle inherits Rectangle {
     in property <bool> enabled: true;
     in property <bool> invalid;
     in property <bool> has-default: true;
+    in property <length> viewport-width;
+    in property <length> viewport-height;
+    in property <bool> gesture-active: true;
+    in property <Point> pointer-offset: { x: rotary.input-x - 12px, y: rotary.input-y - 12px };
+    out property <bool> dragging: rotary.dragging && gesture-active;
     private property <TweeqPalette> palette: TweeqStyle.palette(light);
     private property <bool> snap;
     private property <bool> shift-snap;
@@ -33,7 +40,10 @@ export component TweeqAngle inherits Rectangle {
     private property <bool> prefer-absolute;
     private property <float> start-rotation;
     private property <angle> bearing: (rotation + angle-offset) * 1deg;
-    private property <float> radius: Math.sqrt(Math.pow(rotary.mouse-x / 1px - 12, 2) + Math.pow(rotary.mouse-y / 1px - 12, 2));
+    private property <int> mode-key: TweeqHeldKeys.a || TweeqHeldKeys.r
+        ? (TweeqHeldKeys.a && (!TweeqHeldKeys.r || TweeqHeldKeys.absolute-last) ? 1 : 0)
+        : key-a || key-r ? (key-a && (!key-r || prefer-absolute) ? 1 : 0) : -1;
+    private property <float> radius: Math.sqrt(Math.pow(pointer-offset.x / 1px, 2) + Math.pow(pointer-offset.y / 1px, 2));
     private property <bool> snapping: snap || TweeqHeldKeys.q || shift-snap || TweeqHeldKeys.shift
         || (radius >= 96 && radius <= 160);
 
@@ -41,20 +51,18 @@ export component TweeqAngle inherits Rectangle {
     preferred-width: 224px;
     min-height: 24px;
     max-height: 24px;
+    z: dragging ? 1 : 0;
+    changed gesture-active => { if !gesture-active && rotary.dragging { rotary.abort(); } }
 
     pure function is-relative(x: float, y: float) -> bool {
-        if TweeqHeldKeys.a || TweeqHeldKeys.r {
-            return !(TweeqHeldKeys.a && (!TweeqHeldKeys.r || TweeqHeldKeys.absolute-last));
-        }
-        if key-a || key-r { return !(key-a && (!key-r || prefer-absolute)); }
         let dx = x - 12;
         let dy = y - 12;
         return dx * dx + dy * dy < 25 || dx * Math.cos(bearing) + dy * Math.sin(bearing) <= 0;
     }
 
     if root.width > 96px: TweeqNumber {
-        x: 33px;
-        width: root.width - 33px;
+        x: 34px;
+        width: root.width - 34px;
         view: root.view;
         suffix: "°";
         light: root.light;
@@ -63,11 +71,21 @@ export component TweeqAngle inherits Rectangle {
         has-default: root.has-default;
     }
 
-    if rotary.dragging: Rectangle {
+    if dragging: guide := Rectangle {
+        private property <float> travel: root.rotation - root.start-rotation;
+        private property <float> direction: travel < 0 ? -1 : 1;
+        // Bound geometry for very large values and stop negative turns before the dial.
+        private property <int> turn-limit: direction < 0 ? 12 : 64;
+        private property <int> complete: min(turn-limit, floor(Math.abs(travel) / 360));
+        private property <float> remainder: direction * mod(Math.abs(travel), 360);
+        private property <angle> from: (root.start-rotation + root.angle-offset) * 1deg;
+        private property <angle> to: from + remainder * 1deg;
+        private property <float> arc-radius: 96 + direction * complete * 6;
         x: 0px;
         y: 0px;
         width: 24px;
         height: 24px;
+        z: 1;
 
         for tick in min(72, ceil(360 / max(root.snap-degrees, 1))): RadialLine {
             bearing: (root.angle-offset + tick * root.snap-degrees) * 1deg;
@@ -76,36 +94,67 @@ export component TweeqAngle inherits Rectangle {
             stroke: root.snapping ? root.palette.soft-hover : root.palette.border;
             stroke-width: root.snapping ? 2px : 1px;
         }
-        if rotary.absolute-angle || root.snapping: RadialLine {
+        if rotary.absolute-angle: RadialLine {
             bearing: root.bearing;
-            inner: root.snapping ? 96 : 22;
-            outer: root.snapping ? 160 : max(24, min(240, root.radius));
+            inner: 24;
+            outer: root.radius;
             stroke: root.palette.accent;
             stroke-width: 2px;
         }
-        if !rotary.absolute-angle: Path {
-            private property <angle> from: (root.start-rotation + root.angle-offset) * 1deg;
-            private property <float> travel: root.rotation - root.start-rotation;
-            private property <angle> to: from + clamp(travel, -359.9, 359.9) * 1deg;
-            width: 0px;
-            height: 0px;
-            x: 12px;
-            y: 12px;
+        if root.snapping && root.snap-degrees > 0 && Math.abs(root.rotation -
+            round(root.rotation / root.snap-degrees) * root.snap-degrees) < 0.001: RadialLine {
+            bearing: root.bearing;
+            inner: 96;
+            outer: 160;
             stroke: root.palette.accent;
             stroke-width: 2px;
-            MoveTo { x: 96 * Math.cos(parent.from); y: 96 * Math.sin(parent.from); }
+        }
+        for turn in rotary.absolute-angle ? 0 : guide.complete: Rectangle {
+            private property <length> radius: (96 + parent.direction * turn * 6) * 1px;
+            x: 12px - radius - 1px; y: self.x;
+            width: 2 * radius + 2px; height: self.width;
+            border-radius: self.width / 2;
+            border-width: 2px;
+            border-color: root.palette.accent;
+        }
+        if !rotary.absolute-angle && guide.complete < guide.turn-limit && Math.abs(guide.remainder) > 0.01: Path {
+            private property <float> center: parent.arc-radius + 2;
+            width: 2 * center * 1px;
+            height: self.width;
+            x: (12 - center) * 1px;
+            y: self.x;
+            fit: preserve;
+            stroke: root.palette.accent;
+            stroke-width: 2px;
+            MoveTo { x: center + guide.arc-radius * Math.cos(guide.from); y: center + guide.arc-radius * Math.sin(guide.from); }
             ArcTo {
-                x: 96 * Math.cos(parent.to);
-                y: 96 * Math.sin(parent.to);
-                radius-x: 96;
-                radius-y: 96;
-                large-arc: Math.abs(parent.travel) > 180;
-                sweep: parent.travel > 0;
+                x: center + guide.arc-radius * Math.cos(guide.to);
+                y: center + guide.arc-radius * Math.sin(guide.to);
+                radius-x: guide.arc-radius;
+                radius-y: guide.arc-radius;
+                large-arc: Math.abs(guide.remainder) > 180;
+                sweep: guide.direction > 0;
             }
         }
+        if !rotary.absolute-angle: Path {
+            private property <float> radius: parent.complete > 0 &&
+                (Math.abs(parent.remainder) <= 0.01 || parent.complete == parent.turn-limit)
+                ? parent.arc-radius - 6 * parent.direction : parent.arc-radius;
+            x: (12 + radius * Math.cos(parent.to) - 4) * 1px;
+            y: (12 + radius * Math.sin(parent.to) - 4) * 1px;
+            width: 8px; height: 8px;
+            transform-rotation: parent.to + parent.direction * 90deg;
+            fill: root.palette.accent;
+            commands: "M0 0 L8 4 L0 8 Z";
+        }
         Rectangle {
-            x: 36px;
-            y: -1px;
+            private property <float> turns: root.rotation < 0 ? ceil(root.rotation / 360) : floor(root.rotation / 360);
+            private property <length> cursor-x: 22px + root.pointer-offset.x;
+            private property <length> cursor-y: 12px + root.pointer-offset.y - self.height / 2;
+            x: root.viewport-width > 0px ? clamp(root.absolute-position.x + cursor-x, 8px,
+                max(8px, root.viewport-width - self.width - 8px)) - root.absolute-position.x : cursor-x;
+            y: root.viewport-height > 0px ? clamp(root.absolute-position.y + cursor-y, 8px,
+                max(8px, root.viewport-height - self.height - 8px)) - root.absolute-position.y : cursor-y;
             width: max(54px, rotation-label.preferred-width + 14px);
             height: 26px;
             border-radius: 7px;
@@ -113,7 +162,8 @@ export component TweeqAngle inherits Rectangle {
             border-width: 1px;
             border-color: root.palette.border;
             rotation-label := Text {
-                text: root.view.display + "°";
+                text: (parent.turns == 0 ? "" : parent.turns.to-fixed(0) + "x ")
+                    + (root.rotation - parent.turns * 360).to-fixed(1) + "°";
                 color: root.palette.text;
                 font-size: 12px;
                 horizontal-alignment: center;
@@ -160,10 +210,10 @@ export component TweeqAngle inherits Rectangle {
     }
 
     keys := FocusScope {
-        x: 0px;
-        y: 0px;
-        width: 24px;
-        height: 24px;
+        x: dial.x;
+        y: dial.y;
+        width: dial.width;
+        height: dial.height;
         enabled: root.enabled;
         focus-on-click: false;
         key-pressed(event) => {
@@ -209,7 +259,12 @@ export component TweeqAngle inherits Rectangle {
             fine: root.fine || TweeqHeldKeys.alt;
             begin-action: TweeqAction.begin-rotary;
             angle-offset: root.angle-offset;
-            relative: root.is-relative(self.mouse-x / 1px, self.mouse-y / 1px);
+            rotary-mode: root.mode-key;
+            full-width: 24px;
+            full-height: 24px;
+            input-x: self.mouse-x + keys.x;
+            input-y: self.mouse-y + keys.y;
+            relative: root.mode-key < 0 ? root.is-relative(self.input-x / 1px, self.input-y / 1px) : root.mode-key == 0;
             relative-at(x, y) => { return root.is-relative(x, y); }
             mouse-cursor: self.dragging ? none : grab;
             tap => { keys.focus(); }

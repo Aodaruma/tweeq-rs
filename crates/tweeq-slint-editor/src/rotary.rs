@@ -1,6 +1,6 @@
 #[derive(Debug)]
 pub(crate) struct Rotary {
-    position: [f64; 2],
+    pub(crate) position: [f64; 2],
     previous: Option<f64>,
     degrees: f64,
     pub(crate) absolute: bool,

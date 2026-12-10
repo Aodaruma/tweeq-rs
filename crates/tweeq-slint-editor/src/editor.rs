@@ -1024,6 +1024,25 @@ impl Editor {
         )
     }
 
+    /// The rotary's logical pointer offset from its center, including captured motion.
+    #[must_use]
+    pub fn rotary_pointer_offset(&self, id: ParamId) -> Option<[f64; 2]> {
+        let active = self.active.as_ref().filter(|edit| edit.source == id)?;
+        let Scrub::Rotary(rotary) = active.scrub.as_ref()? else {
+            return None;
+        };
+        Some(rotary.position)
+    }
+
+    /// Switches the active rotary's selection mode without changing its accumulated angle.
+    pub fn set_rotary_absolute(&mut self, id: ParamId, absolute: bool) {
+        if let Some(active) = self.active.as_mut().filter(|edit| edit.source == id)
+            && let Some(Scrub::Rotary(rotary)) = &mut active.scrub
+        {
+            rotary.absolute = absolute;
+        }
+    }
+
     /// Uses the source's step for a single keyboard edit of the selected numbers.
     pub fn increment_number(
         &mut self,
@@ -2103,6 +2122,38 @@ mod tests {
         assert_eq!(editor.number(id), Some(45.0));
         editor.cancel();
         assert_eq!(editor.number(id), Some(35.0));
+    }
+
+    #[test]
+    fn rotary_mode_switch_keeps_pointer_and_angle_and_cancel_restores_selection() {
+        let source = ParamId::from_u64(1);
+        let peer = ParamId::from_u64(2);
+        let mut editor = Editor::default();
+        editor.insert_number(source, 125.0, NumberOptions::default());
+        editor.insert_number(peer, 20.0, NumberOptions::default());
+        editor.select(source, false, false);
+        editor.select(peer, false, true);
+        let free = GestureModifiers::default();
+
+        assert!(editor.begin_rotary_drag(source, [24.0, 12.0], [24.0, 24.0], false, 0.0));
+        assert!(editor.scrub(source, [-12.0, 12.0], free));
+        assert_eq!(editor.rotary_pointer_offset(source), Some([0.0, 12.0]));
+        assert_eq!(editor.rotary_pointer_offset(peer), None);
+        assert_eq!(editor.number(source), Some(215.0));
+        assert_eq!(editor.number(peer), Some(110.0));
+
+        editor.set_rotary_absolute(source, true);
+        assert!(editor.scrub(source, [0.0; 2], free));
+        assert_eq!(editor.number(source), Some(215.0));
+        assert_eq!(editor.number(peer), Some(215.0));
+        editor.set_rotary_absolute(source, false);
+        assert!(editor.scrub(source, [0.0; 2], free));
+        assert_eq!(editor.number(peer), Some(110.0));
+
+        editor.cancel();
+        assert_eq!(editor.rotary_pointer_offset(source), None);
+        assert_eq!(editor.number(source), Some(125.0));
+        assert_eq!(editor.number(peer), Some(20.0));
     }
 
     #[test]

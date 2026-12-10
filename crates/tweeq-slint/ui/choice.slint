@@ -47,7 +47,14 @@ export component TweeqRadio inherits ChoiceControl {
     private property <bool> icon-row: !full-row && icons && root.width >= root.options.length * 25px - 1px;
     private property <bool> vertical: !full-row && !icon-row;
     private property <bool> label-mode: full-row || (vertical && (!icons || root.width >= 70px));
-    private property <length> stride: vertical ? 25px : (root.width + 1px) / max(1, root.options.length);
+    private property <int> option-count: root.options.length;
+    private property <length> stride: vertical ? 25px : (root.width + 1px) / max(1, option-count);
+    private property <bool> has-value: root.value >= 0 && root.value < option-count;
+    private property <float> indicator-index: -1;
+    private property <bool> slide;
+    private property <int> hovered-index: touch.has-hover
+        ? floor((vertical ? touch.mouse-y : touch.mouse-x) / max(1px, stride)) : -1;
+    animate indicator-index { duration: root.slide ? 150ms : 0ms; easing: ease; }
     // The measurement-only layouts must not contribute a maximum width.
     max-width: 1000000px;
     min-height: vertical ? max(24px, root.options.length * 25px - 1px) : 24px;
@@ -66,7 +73,16 @@ export component TweeqRadio inherits ChoiceControl {
             root.finish-choice(false);
         }
     }
-    changed options => { abort(); }
+    function place-indicator(animate: bool) {
+        slide = animate && has-value && indicator-index >= 0 && indicator-index < option-count;
+        indicator-index = root.value;
+    }
+    init => { place-indicator(false); }
+    changed value => { place-indicator(true); }
+    changed options => { abort(); place-indicator(false); }
+    changed option-count => { abort(); place-indicator(false); }
+    changed width => { place-indicator(false); }
+    changed vertical => { place-indicator(false); }
     changed enabled => { if !root.enabled { abort(); } }
 
     Rectangle {
@@ -87,16 +103,18 @@ export component TweeqRadio inherits ChoiceControl {
         }
     }
 
-    if root.value >= 0 && root.value < root.options.length: Rectangle {
-        x: root.vertical ? 0px : root.stride * root.value;
-        y: root.vertical ? root.stride * root.value : 0px;
+    if root.has-value: Rectangle {
+        x: root.vertical ? 0px : root.stride * root.indicator-index;
+        y: root.vertical ? root.stride * root.indicator-index : 0px;
         width: root.vertical ? root.width : root.stride - 1px;
         height: 24px;
         border-radius: 4px;
-        background: root.tracking ? root.palette.accent-hover : root.palette.accent;
-        animate x, y { duration: root.tracking ? 0ms : 150ms; }
+        background: root.tracking || root.hovered-index == root.value ? root.palette.accent-hover : root.palette.accent;
+        animate background { duration: 150ms; easing: ease; }
     }
-    for option[index] in root.options: Rectangle {
+    for option[index] in root.options: segment := Rectangle {
+        private property <color> ink: index == root.value ? #fff : root.palette.text;
+        animate ink { duration: 150ms; easing: cubic-bezier(0.4, 0, 0.2, 1); }
         x: root.vertical ? 0px : root.stride * index;
         y: root.vertical ? root.stride * index : 0px;
         width: root.vertical ? root.width : root.stride - 1px;
@@ -107,8 +125,8 @@ export component TweeqRadio inherits ChoiceControl {
         accessible-enabled: root.enabled;
         accessible-checked: index == root.value;
         accessible-action-default => { root.choose(index); }
-        background: index != root.value && touch.has-hover &&
-            floor((root.vertical ? touch.mouse-y : touch.mouse-x) / max(1px, root.stride)) == index
+        background: index != root.value && root.hovered-index == index &&
+            (!root.has-value || Math.abs(root.indicator-index - index) >= 1)
             ? root.palette.input-hover : transparent;
         HorizontalLayout {
             padding: 3px;
@@ -117,11 +135,11 @@ export component TweeqRadio inherits ChoiceControl {
             if option.icon.width > 0: Image {
                 source: option.icon;
                 width: 18px; height: 18px;
-                colorize: index == root.value ? #fff : root.palette.text;
+                colorize: segment.ink;
             }
             if root.label-mode || option.icon.width == 0: Text {
                 text: option.label;
-                color: index == root.value ? #fff : root.palette.text;
+                color: segment.ink;
                 font-family: "Geist";
                 font-size: 12px;
                 vertical-alignment: center;
