@@ -101,24 +101,34 @@ component BooleanTrack inherits Rectangle {
         vertical-alignment: center;
         overflow: elide;
     }
-    if tweaking && !is-switch: Rectangle {
-        x: -29px; y: 3px; width: 18px; height: 18px;
-        border-radius: 9px;
-        background: root.palette.surface;
-        border-width: 2px;
-        border-color: root.value ? root.palette.border : root.palette.accent;
-    }
-    if tweaking && !is-switch: Rectangle {
-        x: 35px; y: 3px; width: 18px; height: 18px;
-        border-radius: 9px;
-        background: root.value ? root.palette.accent : root.palette.surface;
-        border-width: 2px;
-        border-color: root.value ? root.palette.accent : root.palette.border;
-        Path {
-            x: 4px; y: 5px; width: 10px; height: 7px;
-            stroke: root.value ? #fff : root.palette.border;
-            stroke-width: 1.5px;
-            commands: "M0 3 L4 7 L10 0";
+    if !root.is-switch: Rectangle {
+        private property <length> spread: root.track-width * (root.tweaking ? 1.2 : 1);
+        animate spread { duration: 64ms; easing: cubic-bezier(0.4, 0, 0.2, 1); }
+        x: 0px; y: 0px; width: root.track-width; height: 24px;
+        // Keep the indicators mounted long enough to finish the return motion.
+        visible: root.tweaking || self.spread > root.track-width;
+        Rectangle {
+            x: -parent.spread; y: 3px; width: 18px; height: 18px;
+            border-radius: 9px;
+            background: root.palette.surface;
+            border-width: 2px;
+            border-color: root.value ? root.palette.border : root.palette.accent;
+            animate border-color { duration: 64ms; easing: cubic-bezier(0.4, 0, 0.2, 1); }
+        }
+        Rectangle {
+            x: parent.width + parent.spread - self.width; y: 3px; width: 18px; height: 18px;
+            border-radius: 9px;
+            background: root.value ? root.palette.accent : root.palette.surface;
+            border-width: 2px;
+            border-color: root.value ? root.palette.accent : root.palette.border;
+            animate background, border-color { duration: 64ms; easing: cubic-bezier(0.4, 0, 0.2, 1); }
+            Path {
+                x: 4px; y: 5px; width: 10px; height: 7px;
+                stroke: root.value ? #fff : root.palette.border;
+                stroke-width: 1.5px;
+                animate stroke { duration: 64ms; easing: cubic-bezier(0.4, 0, 0.2, 1); }
+                commands: "M0 3 L4 7 L10 0";
+            }
         }
     }
     keys := FocusScope {
