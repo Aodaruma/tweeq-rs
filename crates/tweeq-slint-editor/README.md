@@ -5,7 +5,7 @@
 
 ```toml
 [dependencies]
-tweeq-slint-editor = "=0.2.0-alpha.1"
+tweeq-slint-editor = "=0.2.0-alpha.2"
 ```
 
 Rust 1.92 以降に対応します。既刊 `tweeq-slint 0.1.0-alpha.2` から移行する場合は、
@@ -44,7 +44,7 @@ Hueは一周で折り返し、S/Vは開始値から端点までの距離の比�
 `TweeqPaneZUI` でタッチを扱う場合は、ホストがバックエンドより先に生タッチを
 `ZuiTouchGate` へ渡します。[ソース配布クレートの組み込み手順][build-crate]を参照してください。
 
-[build-crate]: https://crates.io/crates/tweeq-slint/0.2.0-alpha.1
+[build-crate]: https://crates.io/crates/tweeq-slint/0.2.0-alpha.2
 
 既存の`TweeqInput`の形を変えず、`BeginNumber.control`に相対ドラッグ、
 `BeginNumber.text`の`"no-bar"`にバー非表示、`BeginRotary.control`に絶対モード、

@@ -5,7 +5,7 @@
 
 ```toml
 [build-dependencies]
-tweeq-slint = "=0.2.0-alpha.1"
+tweeq-slint = "=0.2.0-alpha.2"
 slint-build = "=1.18.1"
 ```
 
@@ -22,7 +22,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 ```
 
 `ui/app.slint` では `import { TweeqNumber } from "@tweeq";` と指定できます。
-Rustの編集処理が必要なら、[`tweeq-slint-editor`](https://crates.io/crates/tweeq-slint-editor/0.2.0-alpha.1)を
+Rustの編集処理が必要なら、[`tweeq-slint-editor`](https://crates.io/crates/tweeq-slint-editor/0.2.0-alpha.2)を
 通常依存に追加します。
 `export_ui`はMITのSlintファイルと、SIL OFL 1.1のGeist / Geist Mono、
 そのフォントライセンスも書き出します。帰属は `NOTICE.md` を参照してください。

@@ -27,7 +27,7 @@ try {
     Copy-Item -LiteralPath (Join-Path $repo 'crates/tweeq-slint-demo/ui/app-shell-view.slint'), (Join-Path $repo 'crates/tweeq-slint-demo/src/shell_camera.rs') -Destination $output
     Copy-Item -LiteralPath (Join-Path $repo 'Cargo.lock') -Destination $output
     foreach ($name in @('tweeq-slint', 'tweeq-slint-editor')) {
-        tar -xf (Join-Path $packageTarget "package/$name-0.2.0-alpha.1.crate") -C $packages
+        tar -xf (Join-Path $packageTarget "package/$name-0.2.0-alpha.2.crate") -C $packages
     }
     $manifest = Join-Path $output 'Cargo.toml'
     cargo "+$Toolchain" check --manifest-path $manifest --target-dir $target @offlineArgument

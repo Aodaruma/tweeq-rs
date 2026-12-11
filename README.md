@@ -37,7 +37,7 @@ multi-selection vary by widget and host; see [egui alpha compatibility](#egui-al
 
 - **egui:** Open the [web gallery](https://aodaruma.github.io/tweeq-rs/).
   Scroll to **Workspace primitives** for **Timeline**, **Viewport**, and **Code**.
-- **Slint:** Open the [web gallery](https://aodaruma.github.io/tweeq-rs/slint/) or download `tweeq-slint-windows-x64.zip`.
+- **Slint:** Open the [web gallery](https://aodaruma.github.io/tweeq-rs/slint/) or download [`tweeq-slint-windows-x64.zip`](https://github.com/Aodaruma/tweeq-rs/releases/download/demo-2026-12-12/tweeq-slint-windows-x64.zip).
   - **Open Workspace:** [Open it directly in the published web gallery](https://aodaruma.github.io/tweeq-rs/slint/#workspace), click **App workspace**, or press **F6** with the gallery focused.
   - **Workspace components:** Scroll to **Workspace** for Ruler, Timeline, and Panels.
 - **GPUI:** Download `tweeq-gpui-windows-x64.zip` or [run the gallery from source](#run-demos-from-source).
@@ -70,18 +70,18 @@ tweeq-egui = "=0.1.0-alpha.1"
 
 ### Slint dependencies
 
-- **Build dependency:** `tweeq-slint 0.2.0-alpha.1` provides the `@tweeq` UI.
-- **Optional runtime dependency:** `tweeq-slint-editor 0.2.0-alpha.1` connects widgets to a Rust editing model.
+- **Build dependency:** `tweeq-slint 0.2.0-alpha.2` provides the `@tweeq` UI.
+- **Optional runtime dependency:** `tweeq-slint-editor 0.2.0-alpha.2` connects widgets to a Rust editing model.
 - **Toolchain:** Rust 1.92 or later and Slint 1.18.1. The example uses Winit with FemtoVG.
 
 ```toml
 [dependencies]
 slint = { version = "=1.18.1", default-features = false, features = ["compat-1-18", "backend-winit", "renderer-femtovg"] }
 # Optional: uncomment when using the Rust editing API.
-# tweeq-slint-editor = "=0.2.0-alpha.1"
+# tweeq-slint-editor = "=0.2.0-alpha.2"
 
 [build-dependencies]
-tweeq-slint = "=0.2.0-alpha.1"
+tweeq-slint = "=0.2.0-alpha.2"
 slint-build = "=1.18.1"
 ```
 
@@ -337,8 +337,8 @@ renderer-independent editing and gestures.
 | [`tweeq-core`](https://crates.io/crates/tweeq-core) | Renderer-independent IDs, edit sessions, selection, gestures, validation, and transforms | crates.io |
 | [`tweeq-egui`](https://crates.io/crates/tweeq-egui) | egui widgets, theme, overlays, pointer policy, and adapters | crates.io |
 | [`tweeq-demo`](crates/tweeq-demo) | Native/WASM interactive component gallery | [Try egui](#try-tweeq) |
-| [`tweeq-slint`](crates/tweeq-slint/README.md) | Slint widgets imported through `@tweeq` | [crates.io](https://crates.io/crates/tweeq-slint/0.2.0-alpha.1) |
-| [`tweeq-slint-editor`](crates/tweeq-slint-editor/README.md) | Slint editing logic and Rust API | [crates.io](https://crates.io/crates/tweeq-slint-editor/0.2.0-alpha.1) |
+| [`tweeq-slint`](crates/tweeq-slint/README.md) | Slint widgets imported through `@tweeq` | [crates.io](https://crates.io/crates/tweeq-slint/0.2.0-alpha.2) |
+| [`tweeq-slint-editor`](crates/tweeq-slint-editor/README.md) | Slint editing logic and Rust API | [crates.io](https://crates.io/crates/tweeq-slint-editor/0.2.0-alpha.2) |
 | [`tweeq-slint-demo`](crates/tweeq-slint-demo) | Slint gallery for Windows and the web | [Try Slint](#try-tweeq) |
 
 The [separate GPUI workspace](gpui/Cargo.toml) contains the
