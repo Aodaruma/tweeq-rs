@@ -26,9 +26,22 @@ jobs:
         with:
           components: clippy
           targets: wasm32-unknown-unknown
-      - run: cargo clippy -p tweeq-core -p tweeq-egui -p tweeq-demo --all-targets --all-features --locked -- -D warnings
-      - run: cargo test -p tweeq-core -p tweeq-egui -p tweeq-demo --all-features --locked
-      - run: cargo check -p tweeq-core -p tweeq-egui -p tweeq-demo --all-features --locked --target wasm32-unknown-unknown
+      - run: cargo clippy -p tweeq-core --all-targets --all-features --locked -- -D warnings
+      - run: cargo test -p tweeq-core --all-features --locked
+      - run: cargo check -p tweeq-core --all-features --locked --target wasm32-unknown-unknown
+
+  egui-msrv:
+    name: egui MSRV 1.95.0
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.95.0
+        with:
+          components: clippy
+          targets: wasm32-unknown-unknown
+      - run: cargo clippy -p tweeq-egui -p tweeq-demo --all-targets --all-features --locked -- -D warnings
+      - run: cargo test -p tweeq-egui -p tweeq-demo --all-features --locked
+      - run: cargo check -p tweeq-egui -p tweeq-demo --all-features --locked --target wasm32-unknown-unknown
 
   rustdoc:
     name: Rustdoc
@@ -51,7 +64,7 @@ jobs:
       - run: cargo check -p tweeq-core -p tweeq-egui -p tweeq-demo --all-features --locked --target wasm32-unknown-unknown
 
   slint:
-    name: Slint Windows and WASM (Rust 1.92)
+    name: Slint Windows and WASM (MSRV and stable)
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -63,6 +76,10 @@ jobs:
       - run: cargo test -p tweeq-slint -p tweeq-slint-editor --locked
       - run: cargo check -p tweeq-slint-demo --target wasm32-unknown-unknown --locked
       - run: ./scripts/check-slint-consumer.ps1
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - run: ./scripts/check-slint-consumer.ps1 -Toolchain stable -LatestSlint
 
   package:
     name: Package dry run
