@@ -614,7 +614,7 @@ fn paint_translate_overlay(
 ) {
     let painter = ui.ctx().layer_painter(LayerId::new(
         Order::Foreground,
-        egui::Id::new(("tweeq-translate-overlay", id.as_u64())),
+        egui::Id::unique(("tweeq-translate-overlay", id.as_u64())),
     ));
     let radius = 150.0;
     let visual_scale = if speed >= 5.0 {

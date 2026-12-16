@@ -775,6 +775,7 @@ fn section(ui: &mut egui::Ui, title: &str) {
 fn parameter_grid(ui: &mut egui::Ui, id: &str, contents: impl FnOnce(&mut egui::Ui)) {
     egui::Grid::new(id)
         .num_columns(2)
+        .striped(false)
         .spacing([28.0, 14.0])
         .show(ui, contents);
 }
@@ -845,6 +846,9 @@ mod web {
         }
 
         /// Starts the gallery in the supplied canvas.
+        ///
+        /// # Errors
+        /// Returns an error if eframe cannot initialize the renderer or set up the browser bindings.
         pub async fn start(
             &self,
             canvas: web_sys::HtmlCanvasElement,

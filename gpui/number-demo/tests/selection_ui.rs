@@ -25,31 +25,15 @@ mod windows {
             height: Pixels,
             labels: &[&str],
         ) -> (Entity<Panel>, VisualTestContext, Vec<Point<Pixels>>) {
-            let (handle, panel) = cx.update(|cx| {
-                let options = WindowOptions {
-                    window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-                        point(px(0.), px(0.)),
-                        size(px(480.), height),
-                    ))),
-                    ..Default::default()
-                };
-                #[cfg(feature = "kit")]
-                {
-                    gpui_kit::init(cx);
-                    gpui_kit::open_window(options, cx, |window, cx| {
-                        cx.new(|cx| Panel::new(window, false, cx))
-                    })
-                    .unwrap()
-                }
-                #[cfg(not(feature = "kit"))]
-                {
-                    let window = cx
-                        .open_window(options, |window, cx| {
-                            cx.new(|cx| Panel::new(window, false, cx))
-                        })
-                        .unwrap();
-                    (window.into(), window.root(cx).unwrap())
-                }
+            let options = WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                    point(px(0.), px(0.)),
+                    size(px(480.), height),
+                ))),
+                ..Default::default()
+            };
+            let (handle, panel, ()) = host_window::open_test_host(cx, options, |window, cx| {
+                (cx.new(|cx| Panel::new(window, false, cx)), ())
             });
             let mut window = VisualTestContext::from_window(handle, cx);
             let tints =

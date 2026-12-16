@@ -159,18 +159,16 @@ mod tests {
     fn click_requests_one_action_and_disabled_click_requests_none() {
         let cx = &mut TestAppContext::single();
         for disabled in [false, true] {
-            let (window, host, _subscription) = cx.update(|cx| {
-                let window = cx
-                    .open_window(WindowOptions::default(), |_, cx| {
-                        cx.new(|_| Shuffle::new("Shuffle").with_disabled(disabled))
-                    })
-                    .unwrap();
+            let window = crate::test_window(cx, WindowOptions::default(), move |_, cx| {
+                cx.new(|_| Shuffle::new("Shuffle").with_disabled(disabled))
+            });
+            let (host, _subscription) = cx.update(|cx| {
                 let view = window.entity(cx).unwrap();
                 let host = cx.new(|_| 0);
                 let subscription = host.update(cx, |_, cx| {
                     cx.subscribe(&view, |count, _, _, _| *count += 1)
                 });
-                (window, host, subscription)
+                (host, subscription)
             });
             let mut visual = VisualTestContext::from_window(window.into(), cx);
             visual.update(|window, cx| window.draw(cx).clear(cx));

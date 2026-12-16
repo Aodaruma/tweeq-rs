@@ -1081,29 +1081,30 @@ mod tests {
         for kit in [false, true] {
             let cx = &TestAppContext::single();
             let selected = Rc::new(Cell::new(0));
-            let (handle, control, events, _sub) = cx.update(|cx| {
-                let handle = cx
-                    .open_window(WindowOptions::default(), |window, cx| {
-                        if kit {
-                            let mut style = StyleProfile::tweeq(NumberPalette::default());
-                            style.metrics.button_height = px(32.);
-                            StyleProfile::apply(window, cx, Some(style));
-                        }
-                        cx.new(|cx| {
-                            let selected = selected.clone();
-                            Choice::radio(
-                                ParamId::from_static("radio-motion"),
-                                "Three choices",
-                                options
-                                    .map(|option| ChoiceOption::new(option, option))
-                                    .to_vec(),
-                                move |_| options[selected.get()].into(),
-                                window,
-                                cx,
-                            )
-                        })
+            let handle = crate::test_window(cx, WindowOptions::default(), {
+                let selected = selected.clone();
+                move |window, cx| {
+                    if kit {
+                        let mut style = StyleProfile::tweeq(NumberPalette::default());
+                        style.metrics.button_height = px(32.);
+                        StyleProfile::apply(window, cx, Some(style));
+                    }
+                    cx.new(|cx| {
+                        let selected = selected.clone();
+                        Choice::radio(
+                            ParamId::from_static("radio-motion"),
+                            "Three choices",
+                            options
+                                .map(|option| ChoiceOption::new(option, option))
+                                .to_vec(),
+                            move |_| options[selected.get()].into(),
+                            window,
+                            cx,
+                        )
                     })
-                    .unwrap();
+                }
+            });
+            let (control, events, _sub) = cx.update(|cx| {
                 let control = handle.entity(cx).unwrap();
                 let events = cx.new(|_| Vec::new());
                 let subscription = events.update(cx, |_, cx| {
@@ -1126,7 +1127,7 @@ mod tests {
                         events.push(event.clone());
                     })
                 });
-                (handle, control, events, subscription)
+                (control, events, subscription)
             });
             let mut visual = VisualTestContext::from_window(handle.into(), cx);
             visual.simulate_resize(size(px(240.), px(200.)));
@@ -1228,29 +1229,27 @@ mod tests {
     #[test]
     fn drum_repaints_but_keeps_the_partial_wheel_step_across_profiles() {
         let cx = &mut TestAppContext::single();
-        let (handle, events, _subscription) = cx.update(|cx| {
-            let handle = cx
-                .open_window(WindowOptions::default(), |window, cx| {
-                    cx.new(|cx| {
-                        Choice::drum(
-                            ParamId::from_static("styled-drum"),
-                            "Drum",
-                            ["A", "B", "C"]
-                                .map(|label| ChoiceOption::new(label, label))
-                                .to_vec(),
-                            |_| "A".into(),
-                            window,
-                            cx,
-                        )
-                    })
-                })
-                .unwrap();
+        let handle = crate::test_window(cx, WindowOptions::default(), |window, cx| {
+            cx.new(|cx| {
+                Choice::drum(
+                    ParamId::from_static("styled-drum"),
+                    "Drum",
+                    ["A", "B", "C"]
+                        .map(|label| ChoiceOption::new(label, label))
+                        .to_vec(),
+                    |_| "A".into(),
+                    window,
+                    cx,
+                )
+            })
+        });
+        let (events, _subscription) = cx.update(|cx| {
             let view = handle.entity(cx).unwrap();
             let events = cx.new(|_| Vec::new());
             let subscription = events.update(cx, |_, cx| {
                 cx.subscribe(&view, |events, _, event, _| events.push(event.clone()))
             });
-            (handle, events, subscription)
+            (events, subscription)
         });
         let mut window = VisualTestContext::from_window(handle.into(), cx);
         window.run_until_parked();
@@ -1307,10 +1306,11 @@ mod tests {
                 profile.metrics.input_height = px(32.);
                 profile.colors.ring = rgb(0x179379).into();
             }
-            let handle = cx.update(|cx| {
-                cx.open_window(WindowOptions::default(), |window, cx| {
+            let handle = crate::test_window(cx, WindowOptions::default(), {
+                let profile = profile.clone();
+                move |window, cx| {
                     if kit {
-                        StyleProfile::apply(window, cx, Some(profile.clone()));
+                        StyleProfile::apply(window, cx, Some(profile));
                     }
                     cx.new(|cx| {
                         Choice::drum(
@@ -1324,8 +1324,7 @@ mod tests {
                             cx,
                         )
                     })
-                })
-                .unwrap()
+                }
             });
             let mut visual = VisualTestContext::from_window(handle.into(), cx);
             let control = cx.read(|cx| handle.entity(cx).unwrap());

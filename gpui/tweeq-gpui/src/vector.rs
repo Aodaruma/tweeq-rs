@@ -973,34 +973,32 @@ mod tests {
                 profile.colors.popover = gpui::rgb(0xefe1d5).into();
             }
             let readout_fill = profile.colors.popover;
-            let (handle, root, control, events, _sub) = cx.update(|cx| {
-                let handle = cx
-                    .open_window(WindowOptions::default(), |window, cx| {
-                        if kit {
-                            StyleProfile::apply(window, cx, Some(profile));
-                        }
-                        let control = cx.new(|cx| {
-                            let read = |_: &App| [24., -12.];
-                            if standalone {
-                                VectorInput::translate(ID, constraints, read, window, cx)
-                            } else {
-                                VectorInput::position(ID, constraints, read, window, cx)
-                            }
-                        });
-                        cx.new(|_| DragHarness {
-                            control,
-                            standalone,
-                            clicks: 0,
-                        })
-                    })
-                    .unwrap();
+            let handle = crate::test_window(cx, WindowOptions::default(), move |window, cx| {
+                if kit {
+                    StyleProfile::apply(window, cx, Some(profile));
+                }
+                let control = cx.new(|cx| {
+                    let read = |_: &App| [24., -12.];
+                    if standalone {
+                        VectorInput::translate(ID, constraints, read, window, cx)
+                    } else {
+                        VectorInput::position(ID, constraints, read, window, cx)
+                    }
+                });
+                cx.new(|_| DragHarness {
+                    control,
+                    standalone,
+                    clicks: 0,
+                })
+            });
+            let (root, control, events, _sub) = cx.update(|cx| {
                 let root = handle.entity(cx).unwrap();
                 let control = root.read(cx).control.clone();
                 let events = cx.new(|_| Vec::new());
                 let subscription = events.update(cx, |_, cx| {
                     cx.subscribe(&control, |events, _, event, _| events.push(event.clone()))
                 });
-                (handle, root, control, events, subscription)
+                (root, control, events, subscription)
             });
             let mut visual = VisualTestContext::from_window(handle.into(), cx);
             if standalone {

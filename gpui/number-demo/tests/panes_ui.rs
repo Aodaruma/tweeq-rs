@@ -12,29 +12,22 @@ use tweeq_gpui::{
     TabsChanged,
 };
 
+#[path = "../src/host_window.rs"]
+mod host_window;
+
 fn open<V: Render>(
     cx: &mut TestAppContext,
     build: impl FnOnce(&mut Window, &mut App) -> Entity<V> + 'static,
 ) -> (VisualTestContext, Entity<V>) {
-    let (window, host) = cx.update(|cx| {
-        let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-                point(px(0.), px(0.)),
-                size(px(550.), px(320.)),
-            ))),
-            ..Default::default()
-        };
-        #[cfg(feature = "kit")]
-        {
-            gpui_kit::init(cx);
-            gpui_kit::open_window(options, cx, build).unwrap()
-        }
-        #[cfg(not(feature = "kit"))]
-        {
-            let handle = cx.open_window(options, build).unwrap();
-            (handle.into(), handle.entity(cx).unwrap())
-        }
-    });
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+            point(px(0.), px(0.)),
+            size(px(550.), px(320.)),
+        ))),
+        ..Default::default()
+    };
+    let (window, host, ()) =
+        host_window::open_test_host(cx, options, move |window, cx| (build(window, cx), ()));
     let mut visual = VisualTestContext::from_window(window, cx);
     visual.update(|window, cx| {
         window.activate_window();

@@ -646,30 +646,27 @@ mod tests {
     fn minimizing_retires_body_focus_and_restoring_animates_the_host_body() {
         use FloatingDimension::{Minimized, Pixels as Extent};
         let cx = &mut TestAppContext::single();
-        let (window, focus) = cx.update(|cx| {
-            let options = WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-                    point(px(0.), px(0.)),
-                    size(px(620.), px(520.)),
-                ))),
-                ..Default::default()
-            };
-            let focus = cx.focus_handle().tab_stop(true);
+        let options = WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                point(px(0.), px(0.)),
+                size(px(620.), px(520.)),
+            ))),
+            ..Default::default()
+        };
+        let focus = cx.update(|cx| cx.focus_handle().tab_stop(true));
+        let window = crate::test_window(cx, options, {
             let field = focus.clone();
-            let window = cx
-                .open_window(options, |window, cx| {
-                    cx.new(|cx| {
-                        PaneFloating::new("Pane", window, cx).with_content(move |_, _| {
-                            div()
-                                .id("field")
-                                .track_focus(&field)
-                                .h(px(40.))
-                                .bg(rgb(0x264a72))
-                        })
+            move |window, cx| {
+                cx.new(|cx| {
+                    PaneFloating::new("Pane", window, cx).with_content(move |_, _| {
+                        div()
+                            .id("field")
+                            .track_focus(&field)
+                            .h(px(40.))
+                            .bg(rgb(0x264a72))
                     })
                 })
-                .unwrap();
-            (window, focus)
+            }
         });
         let pane = cx.read(|cx| window.entity(cx).unwrap());
         let mut visual = VisualTestContext::from_window(window.into(), cx);
@@ -798,25 +795,24 @@ mod tests {
     fn resize_commits_one_corner_gesture_and_cancels_without_replacing_external_state() {
         use FloatingDimension::Pixels as Extent;
         let cx = &mut TestAppContext::single();
-        let (window, pane, events, _subscription) = cx.update(|cx| {
-            let handle = cx
-                .open_window(
-                    WindowOptions {
-                        window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-                            point(px(0.), px(0.)),
-                            size(px(620.), px(520.)),
-                        ))),
-                        ..Default::default()
-                    },
-                    |window, cx| cx.new(|cx| PaneFloating::new("Pane", window, cx)),
-                )
-                .unwrap();
-            let pane = handle.entity(cx).unwrap();
+        let window = crate::test_window(
+            cx,
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                    point(px(0.), px(0.)),
+                    size(px(620.), px(520.)),
+                ))),
+                ..Default::default()
+            },
+            |window, cx| cx.new(|cx| PaneFloating::new("Pane", window, cx)),
+        );
+        let (pane, events, _subscription) = cx.update(|cx| {
+            let pane = window.entity(cx).unwrap();
             let events = cx.new(|_| Vec::new());
             let sub = events.update(cx, |_, cx| {
                 cx.subscribe(&pane, |events, _, event, _| events.push(event.0))
             });
-            (handle, pane, events, sub)
+            (pane, events, sub)
         });
         let mut visual = VisualTestContext::from_window(window.into(), cx);
         let origin = point(px(220.), px(440.));

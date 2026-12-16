@@ -569,18 +569,16 @@ mod tests {
     #[test]
     fn middle_release_commits_and_capture_loss_escape_and_external_edits_cancel() {
         let cx = &mut TestAppContext::single();
-        let (handle, pane, events, _subscription) = cx.update(|cx| {
-            let handle = cx
-                .open_window(WindowOptions::default(), |window, cx| {
-                    cx.new(|cx| PaneZui::new(window, cx))
-                })
-                .unwrap();
+        let handle = crate::test_window(cx, WindowOptions::default(), |window, cx| {
+            cx.new(|cx| PaneZui::new(window, cx))
+        });
+        let (pane, events, _subscription) = cx.update(|cx| {
             let pane = handle.entity(cx).unwrap();
             let events = cx.new(|_| Vec::new());
             let sub = events.update(cx, |_, cx| {
                 cx.subscribe(&pane, |events, _, event, _| events.push(*event))
             });
-            (handle, pane, events, sub)
+            (pane, events, sub)
         });
         let mut visual = VisualTestContext::from_window(handle.into(), cx);
         let origin = point(px(28.), px(30.));

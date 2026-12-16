@@ -8,8 +8,8 @@
 use std::ops::RangeInclusive;
 
 use egui::{
-    Color32, CornerRadius, FontId, LayerId, Order, Pos2, Rect, Response, Sense, Stroke, StrokeKind,
-    Ui, Vec2,
+    Align2, Color32, CornerRadius, FontId, LayerId, Order, Pos2, Rect, Response, Sense, Stroke,
+    StrokeKind, Ui, Vec2,
 };
 use tweeq_core::{EditOperation, ParamId, ParamKind};
 
@@ -142,7 +142,7 @@ impl<'a> Timecode<'a> {
                         egui::TextEdit::singleline(&mut state.buffer)
                             .id_source(state_id)
                             .font(egui::TextStyle::Monospace)
-                            .horizontal_align(egui::Align::Center),
+                            .align(Align2::CENTER_TOP),
                     )
                 })
                 .inner;
@@ -513,7 +513,7 @@ fn paint_time_overlay(
 ) {
     let painter = ui.ctx().layer_painter(egui::LayerId::new(
         egui::Order::Foreground,
-        egui::Id::new("tweeq-time-overlay"),
+        egui::Id::unique("tweeq-time-overlay"),
     ));
     let radius = 82.0;
     for index in 0..12 {

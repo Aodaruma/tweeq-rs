@@ -1,16 +1,19 @@
 # Tweeq egui gallery
 
+The gallery uses egui and eframe 0.38.1 and requires Rust 1.95 or later.
+
 Run the native gallery from the repository root:
 
 ```sh
-cargo run -p tweeq-demo
+cargo run --locked -p tweeq-demo
 ```
 
 The same `GalleryApp` runs in a browser without Node.js:
 
 ```sh
+rustup target add wasm32-unknown-unknown
 cd crates/tweeq-demo
-trunk serve index.html --open
+trunk serve index.html --locked --open
 ```
 
 `index.html` starts the exported `WebHandle` on `wasm32-unknown-unknown`. CI

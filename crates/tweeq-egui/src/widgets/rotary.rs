@@ -246,7 +246,7 @@ fn paint_rotary_overlay(
 ) {
     let painter = ui.ctx().layer_painter(LayerId::new(
         Order::Foreground,
-        egui::Id::new("tweeq-rotary-overlay"),
+        egui::Id::unique("tweeq-rotary-overlay"),
     ));
     let inner_radius = theme.input_height * SNAP_INNER_RADIUS_FACTOR;
     let outer_radius = SNAP_OUTER_RADIUS;

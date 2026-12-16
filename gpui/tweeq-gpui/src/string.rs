@@ -575,21 +575,18 @@ mod tests {
     fn field_fill_and_focus_shadow_move_without_delaying_input() {
         for palette in [NumberPalette::default(), NumberPalette::dark()] {
             let cx = &mut TestAppContext::single();
-            let handle = cx.update(|cx| {
-                cx.open_window(WindowOptions::default(), move |window, cx| {
-                    cx.new(|cx| {
-                        let mut field = InputString::new(
-                            ParamId::from_static("string-motion"),
-                            "Name",
-                            |_| String::new(),
-                            window,
-                            cx,
-                        );
-                        field.palette = palette;
-                        field
-                    })
+            let handle = crate::test_window(cx, WindowOptions::default(), move |window, cx| {
+                cx.new(|cx| {
+                    let mut field = InputString::new(
+                        ParamId::from_static("string-motion"),
+                        "Name",
+                        |_| String::new(),
+                        window,
+                        cx,
+                    );
+                    field.palette = palette;
+                    field
                 })
-                .unwrap()
             });
             let field = cx.read(|cx| handle.entity(cx).unwrap());
             let mut visual = VisualTestContext::from_window(handle.into(), cx);

@@ -418,34 +418,31 @@ mod tests {
     #[test]
     fn light_panes_fade_in_and_out_and_only_the_rendered_top_dismisses() {
         let cx = &mut TestAppContext::single();
-        let window = cx.update(|cx| {
-            cx.open_window(WindowOptions::default(), |window, cx| {
-                cx.new(|cx| {
-                    let children = std::array::from_fn(|_| cx.focus_handle().tab_stop(true));
-                    let panes = children.each_ref().map(|focus| {
-                        let focus = focus.clone();
-                        cx.new(|cx| {
-                            PaneExpandable::new("Panel", "+", window, cx)
-                                .with_placement(PopoverPlacement::BottomStart)
-                                .with_content(move |_, _| {
-                                    div()
-                                        .id("child")
-                                        .track_focus(&focus)
-                                        .w(px(100.))
-                                        .h(px(30.))
-                                        .on_click(|_, _, _| ())
-                                })
-                        })
-                    });
-                    Host {
-                        panes,
-                        children,
-                        background: cx.focus_handle(),
-                        background_clicks: Rc::default(),
-                    }
-                })
+        let window = crate::test_window(cx, WindowOptions::default(), |window, cx| {
+            cx.new(|cx| {
+                let children = std::array::from_fn(|_| cx.focus_handle().tab_stop(true));
+                let panes = children.each_ref().map(|focus| {
+                    let focus = focus.clone();
+                    cx.new(|cx| {
+                        PaneExpandable::new("Panel", "+", window, cx)
+                            .with_placement(PopoverPlacement::BottomStart)
+                            .with_content(move |_, _| {
+                                div()
+                                    .id("child")
+                                    .track_focus(&focus)
+                                    .w(px(100.))
+                                    .h(px(30.))
+                                    .on_click(|_, _, _| ())
+                            })
+                    })
+                });
+                Host {
+                    panes,
+                    children,
+                    background: cx.focus_handle(),
+                    background_clicks: Rc::default(),
+                }
             })
-            .unwrap()
         });
         let host = cx.read(|cx| window.entity(cx).unwrap());
         let panes = cx.read(|cx| host.read(cx).panes.clone());

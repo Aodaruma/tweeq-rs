@@ -133,6 +133,9 @@ impl Render for Host {
     }
 }
 
+#[path = "../src/host_window.rs"]
+mod host_window;
+
 fn open(
     cx: &mut TestAppContext,
 ) -> (
@@ -141,27 +144,15 @@ fn open(
     Entity<Timeline>,
     Entity<Trace>,
 ) {
-    let (window, host) = cx.update(|cx| {
-        let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-                point(px(0.), px(0.)),
-                size(px(560.), px(250.)),
-            ))),
-            ..Default::default()
-        };
-        #[cfg(feature = "kit")]
-        {
-            gpui_kit::init(cx);
-            gpui_kit::open_window(options, cx, |window, cx| cx.new(|cx| Host::new(window, cx)))
-                .unwrap()
-        }
-        #[cfg(not(feature = "kit"))]
-        {
-            let handle = cx
-                .open_window(options, |window, cx| cx.new(|cx| Host::new(window, cx)))
-                .unwrap();
-            (handle.into(), handle.entity(cx).unwrap())
-        }
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+            point(px(0.), px(0.)),
+            size(px(560.), px(250.)),
+        ))),
+        ..Default::default()
+    };
+    let (window, host, ()) = host_window::open_test_host(cx, options, |window, cx| {
+        (cx.new(|cx| Host::new(window, cx)), ())
     });
     let (timeline, trace) = cx.read(|cx| {
         let host = host.read(cx);

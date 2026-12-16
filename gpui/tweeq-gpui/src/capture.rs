@@ -465,20 +465,18 @@ mod tests {
         impl gpui::EventEmitter<EditEvent> for Editor {}
 
         let cx = &mut TestAppContext::single();
-        let (window, _view, host, _subscription) = cx.update(|cx| {
-            let window = cx
-                .open_window(WindowOptions::default(), |window, cx| {
-                    cx.new(|cx| Editor {
-                        edit: ValueEdit::new(ParamId::from_static("retained")),
-                        _closed: on_gesture_window_closed(window, cx, |this: &mut Editor, cx| {
-                            this.edit.finish(false);
-                            for event in this.edit.drain() {
-                                cx.emit(event);
-                            }
-                        }),
-                    })
-                })
-                .unwrap();
+        let window = crate::test_window(cx, WindowOptions::default(), |window, cx| {
+            cx.new(|cx| Editor {
+                edit: ValueEdit::new(ParamId::from_static("retained")),
+                _closed: on_gesture_window_closed(window, cx, |this: &mut Editor, cx| {
+                    this.edit.finish(false);
+                    for event in this.edit.drain() {
+                        cx.emit(event);
+                    }
+                }),
+            })
+        });
+        let (_view, host, _subscription) = cx.update(|cx| {
             let view = window.entity(cx).unwrap();
             let host = cx.new(|_| Vec::new());
             let subscription = host.update(cx, |_, cx| {
@@ -491,7 +489,7 @@ mod tests {
                     cx.emit(event);
                 }
             });
-            (window, view, host, subscription)
+            (view, host, subscription)
         });
         cx.update(|cx| {
             window

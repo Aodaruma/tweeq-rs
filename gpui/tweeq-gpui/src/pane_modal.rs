@@ -649,7 +649,7 @@ mod tests {
     #[test]
     fn outside_press_restarts_the_chrome_bounce_without_moving_focus_or_closing() {
         let cx = &mut TestAppContext::single();
-        let (window, modal, field) = cx.update(|cx| {
+        let (modal, field) = cx.update(|cx| {
             let field = cx.focus_handle().tab_stop(true);
             let focus = field.clone();
             let modal = cx.new(|cx| {
@@ -657,20 +657,19 @@ mod tests {
                     div().id("field").track_focus(&focus).w_full().h(px(100.))
                 })
             });
-            let window = cx
-                .open_window(
-                    WindowOptions {
-                        window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-                            point(px(0.), px(0.)),
-                            size(px(600.), px(400.)),
-                        ))),
-                        ..Default::default()
-                    },
-                    |window, cx| cx.new(|cx| ModalRoot::new(window, cx)),
-                )
-                .unwrap();
-            (window, modal, field)
+            (modal, field)
         });
+        let window = crate::test_window(
+            cx,
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                    point(px(0.), px(0.)),
+                    size(px(600.), px(400.)),
+                ))),
+                ..Default::default()
+            },
+            |window, cx| cx.new(|cx| ModalRoot::new(window, cx)),
+        );
         let root = cx.read(|cx| window.entity(cx).unwrap());
         let mut visual = VisualTestContext::from_window(window.into(), cx);
         visual.update(|window, cx| {

@@ -1028,34 +1028,31 @@ mod tests {
                 border: rgb(0xc02384).into(),
                 ..NumberPalette::default()
             };
-            let window = cx.update(|cx| {
-                cx.open_window(WindowOptions::default(), |window, cx| {
-                    window.activate_window();
-                    if hosted {
-                        let mut style = StyleProfile::tweeq(palette);
-                        style.metrics.list_row = px(32.);
-                        StyleProfile::apply(window, cx, Some(style));
-                    }
-                    let field = cx.new(|cx| {
-                        Dropdown::new(
-                            ParamId::from_static("dropdown-motion"),
-                            "Options",
-                            (0..10)
-                                .map(|i| ChoiceOption::new(i.to_string(), format!("Option {i}")))
-                                .collect(),
-                            |_| "0".into(),
-                            window,
-                            cx,
-                        )
-                    });
-                    field.update(cx, |field, cx| field.set_palette(palette, cx));
-                    cx.new(|_| ClippedDropdown {
-                        field,
-                        top: px(90.),
-                        cover: false,
-                    })
+            let window = crate::test_window(cx, WindowOptions::default(), move |window, cx| {
+                window.activate_window();
+                if hosted {
+                    let mut style = StyleProfile::tweeq(palette);
+                    style.metrics.list_row = px(32.);
+                    StyleProfile::apply(window, cx, Some(style));
+                }
+                let field = cx.new(|cx| {
+                    Dropdown::new(
+                        ParamId::from_static("dropdown-motion"),
+                        "Options",
+                        (0..10)
+                            .map(|i| ChoiceOption::new(i.to_string(), format!("Option {i}")))
+                            .collect(),
+                        |_| "0".into(),
+                        window,
+                        cx,
+                    )
+                });
+                field.update(cx, |field, cx| field.set_palette(palette, cx));
+                cx.new(|_| ClippedDropdown {
+                    field,
+                    top: px(90.),
+                    cover: false,
                 })
-                .unwrap()
             });
             let host = cx.update(|cx| window.entity(cx).unwrap());
             let field = cx.read(|cx| host.read(cx).field.clone());

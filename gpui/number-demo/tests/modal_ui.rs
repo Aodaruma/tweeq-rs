@@ -15,8 +15,8 @@ use tweeq_gpui::{
     PaneModalTabs, ParamId, ParamValue, StyleProfile, TabItem,
 };
 
-#[cfg(not(feature = "kit"))]
-extern crate gpui as gpui_kit;
+#[path = "../src/host_window.rs"]
+mod host_window;
 gpui::actions!(modal_test, [HostShortcut]);
 
 const FIELD: ParamId = ParamId::from_static("field");
@@ -28,32 +28,14 @@ fn open<T: 'static>(
     cx: &mut TestAppContext,
     build: impl FnOnce(&mut Window, &mut App) -> (Entity<ModalRoot>, T) + 'static,
 ) -> (VisualTestContext, Entity<ModalRoot>, T) {
-    let (window, root, host) = cx.update(|cx| {
-        let mut host = None;
-        let build = |window: &mut Window, cx: &mut App| {
-            let (root, value) = build(window, cx);
-            host = Some(value);
-            root
-        };
-        let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-                point(px(0.), px(0.)),
-                size(px(500.), px(300.)),
-            ))),
-            ..Default::default()
-        };
-        #[cfg(feature = "kit")]
-        let (window, root) = {
-            gpui_kit::init(cx);
-            gpui_kit::open_window(options, cx, build).unwrap()
-        };
-        #[cfg(not(feature = "kit"))]
-        let (window, root) = {
-            let window = cx.open_window(options, build).unwrap();
-            (window.into(), window.entity(cx).unwrap())
-        };
-        (window, root, host.unwrap())
-    });
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+            point(px(0.), px(0.)),
+            size(px(500.), px(300.)),
+        ))),
+        ..Default::default()
+    };
+    let (window, root, host) = host_window::open_test_host(cx, options, build);
     let mut visual = VisualTestContext::from_window(window, cx);
     visual.update(|window, _| window.activate_window());
     visual.run_until_parked();

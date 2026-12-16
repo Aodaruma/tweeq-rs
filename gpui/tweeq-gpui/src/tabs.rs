@@ -465,30 +465,27 @@ mod tests {
             let body_one: gpui::Background = rgb(0x123456).into();
             let body_two: gpui::Background = rgb(0x654321).into();
             let cx = &mut TestAppContext::single();
-            let handle = cx.update(|cx| {
-                cx.open_window(WindowOptions::default(), move |_, cx| {
-                    cx.new(|cx| {
-                        let mut tabs = Tabs::new(
-                            axis,
-                            [
-                                TabItem::new("One"),
-                                TabItem::new("Disabled").with_disabled(true),
-                                TabItem::new("Hidden").with_hidden(true),
-                                TabItem::new("Two"),
-                            ],
-                            None,
-                            cx,
-                        )
-                        .with_content(move |id, _, _| {
-                            div()
-                                .size_full()
-                                .bg(if id == "one" { body_one } else { body_two })
-                        });
-                        tabs.palette = palette;
-                        tabs
-                    })
+            let handle = crate::test_window(cx, WindowOptions::default(), move |_, cx| {
+                cx.new(|cx| {
+                    let mut tabs = Tabs::new(
+                        axis,
+                        [
+                            TabItem::new("One"),
+                            TabItem::new("Disabled").with_disabled(true),
+                            TabItem::new("Hidden").with_hidden(true),
+                            TabItem::new("Two"),
+                        ],
+                        None,
+                        cx,
+                    )
+                    .with_content(move |id, _, _| {
+                        div()
+                            .size_full()
+                            .bg(if id == "one" { body_one } else { body_two })
+                    });
+                    tabs.palette = palette;
+                    tabs
                 })
-                .unwrap()
             });
             let tabs = cx.read(|cx| handle.entity(cx).unwrap());
             let mut visual = VisualTestContext::from_window(handle.into(), cx);

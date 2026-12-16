@@ -1112,21 +1112,19 @@ mod tests {
     fn pasting_seconds_through_the_focused_field_uses_each_rate() {
         let cx = &mut TestAppContext::single();
         for (fps, expected) in [(24, 36), (30, 45)] {
-            let (window, events, _subscription) = cx.update(|cx| {
-                let window = cx
-                    .open_window(WindowOptions::default(), |window, cx| {
-                        cx.new(|cx| {
-                            Timecode::new(
-                                ParamId::from_static("paste"),
-                                "Time",
-                                fps,
-                                |_| 1476,
-                                window,
-                                cx,
-                            )
-                        })
-                    })
-                    .unwrap();
+            let window = crate::test_window(cx, WindowOptions::default(), move |window, cx| {
+                cx.new(|cx| {
+                    Timecode::new(
+                        ParamId::from_static("paste"),
+                        "Time",
+                        fps,
+                        |_| 1476,
+                        window,
+                        cx,
+                    )
+                })
+            });
+            let (events, _subscription) = cx.update(|cx| {
                 let field = window.entity(cx).unwrap();
                 let events = cx.new(|_| Vec::new());
                 let subscription = events.update(cx, |_, cx| {
@@ -1136,7 +1134,7 @@ mod tests {
                     .update(cx, |field, window, cx| window.focus(&field.focus, cx))
                     .unwrap();
                 cx.write_to_clipboard(ClipboardItem::new_string("1.5s".into()));
-                (window, events, subscription)
+                (events, subscription)
             });
             let mut visual = VisualTestContext::from_window(window.into(), cx);
             visual.simulate_keystrokes("enter ctrl-v enter");
@@ -1153,21 +1151,19 @@ mod tests {
     #[test]
     fn live_style_keeps_timecode_menu_and_ime_on_the_same_field() {
         let cx = &mut TestAppContext::single();
-        let (handle, field, events, _subscription) = cx.update(|cx| {
-            let handle = cx
-                .open_window(WindowOptions::default(), |window, cx| {
-                    cx.new(|cx| {
-                        Timecode::new(
-                            ParamId::from_static("styled-time"),
-                            "Time",
-                            24,
-                            |_| 1476,
-                            window,
-                            cx,
-                        )
-                    })
-                })
-                .unwrap();
+        let handle = crate::test_window(cx, WindowOptions::default(), |window, cx| {
+            cx.new(|cx| {
+                Timecode::new(
+                    ParamId::from_static("styled-time"),
+                    "Time",
+                    24,
+                    |_| 1476,
+                    window,
+                    cx,
+                )
+            })
+        });
+        let (field, events, _subscription) = cx.update(|cx| {
             let field = handle.entity(cx).unwrap();
             let events = cx.new(|_| Vec::new());
             let subscription = events.update(cx, |_, cx| {
@@ -1176,7 +1172,7 @@ mod tests {
             handle
                 .update(cx, |field, window, cx| window.focus(&field.focus, cx))
                 .unwrap();
-            (handle, field, events, subscription)
+            (field, events, subscription)
         });
         let mut visual = VisualTestContext::from_window(handle.into(), cx);
         let mut style = StyleProfile::tweeq(NumberPalette::default());
@@ -1367,27 +1363,25 @@ mod tests {
     #[test]
     fn drag_guide_animates_then_stops_without_affecting_the_edit() {
         let cx = &mut TestAppContext::single();
-        let (window, field, events, _subscription) = cx.update(|cx| {
-            let window = cx
-                .open_window(WindowOptions::default(), |window, cx| {
-                    cx.new(|cx| {
-                        Timecode::new(
-                            ParamId::from_static("guide"),
-                            "Time",
-                            24,
-                            |_| 1476,
-                            window,
-                            cx,
-                        )
-                    })
-                })
-                .unwrap();
+        let window = crate::test_window(cx, WindowOptions::default(), |window, cx| {
+            cx.new(|cx| {
+                Timecode::new(
+                    ParamId::from_static("guide"),
+                    "Time",
+                    24,
+                    |_| 1476,
+                    window,
+                    cx,
+                )
+            })
+        });
+        let (field, events, _subscription) = cx.update(|cx| {
             let field = window.entity(cx).unwrap();
             let events = cx.new(|_| Vec::new());
             let subscription = events.update(cx, |_, cx| {
                 cx.subscribe(&field, |events, _, event, _| events.push(*event))
             });
-            (window, field, events, subscription)
+            (field, events, subscription)
         });
         let mut visual = VisualTestContext::from_window(window.into(), cx);
         visual.update(|window, cx| {

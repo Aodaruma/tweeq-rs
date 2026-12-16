@@ -88,6 +88,16 @@ pub use vector::{
     VectorComponent, VectorDimensionsError, VectorEditEvent, VectorInput, VectorValue,
 };
 
+#[cfg(test)]
+fn test_window<V: gpui::Render>(
+    cx: &gpui::TestAppContext,
+    options: gpui::WindowOptions,
+    build: impl FnOnce(&mut gpui::Window, &mut gpui::App) -> gpui::Entity<V> + 'static,
+) -> gpui::WindowHandle<V> {
+    let opening = cx.update(|cx| cx.open_window(options, build));
+    cx.foreground_executor().block_test(opening).unwrap()
+}
+
 fn reserve_keys(cx: &mut gpui::App, keys: &[&'static str], context: &'static str) {
     use gpui::{KeyBinding, NoAction};
 

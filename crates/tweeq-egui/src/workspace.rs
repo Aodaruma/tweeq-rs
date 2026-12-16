@@ -1,11 +1,11 @@
-use egui::{Align2, FontId, Id, InnerResponse, Response, Sense, Stroke, Ui, Vec2};
+use egui::{Align2, FontId, Id, IdSalt, InnerResponse, Response, Sense, Stroke, Ui, Vec2};
 use tweeq_core::{EditOperation, ParamId, ParamKind, ViewTransform, nice_tick_step};
 
 use crate::TweeqContext;
 
 /// Compact tab row with a host-owned selected index.
 pub struct Tabs<'a> {
-    id: Id,
+    id_salt: IdSalt,
     selected: &'a mut usize,
     labels: &'a [&'a str],
 }
@@ -17,14 +17,14 @@ impl<'a> Tabs<'a> {
         labels: &'a [&'a str],
     ) -> Self {
         Self {
-            id: Id::new(id_source),
+            id_salt: IdSalt::new(id_source),
             selected,
             labels,
         }
     }
 
     pub fn show(self, ui: &mut Ui) -> Response {
-        ui.push_id(self.id, |ui| {
+        ui.push_id(self.id_salt, |ui| {
             ui.horizontal(|ui| {
                 let mut combined = None;
                 for (index, label) in self.labels.iter().enumerate() {
@@ -96,7 +96,7 @@ impl<'a> FloatingPane<'a> {
         open: &'a mut bool,
     ) -> Self {
         Self {
-            id: Id::new(id_source),
+            id: Id::unique(id_source),
             title,
             open,
         }
@@ -380,7 +380,7 @@ impl<'a> CommandPalette<'a> {
         let mut selected = None;
         let mut close_after_selection = false;
         egui::Window::new("Command palette")
-            .id(Id::new("tweeq-command-palette"))
+            .id(Id::unique("tweeq-command-palette"))
             .open(&mut open)
             .collapsible(false)
             .resizable(false)

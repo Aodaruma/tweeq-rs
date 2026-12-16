@@ -396,14 +396,11 @@ mod tests {
     #[test]
     fn group_animates_real_rows_and_gap_then_releases_clip_and_restores_focus() {
         let cx = &mut TestAppContext::single();
-        let window = cx.update(|cx| {
-            cx.open_window(WindowOptions::default(), |_, cx| {
-                cx.new(|cx| GroupHost {
-                    expanded: false,
-                    child_focus: cx.focus_handle().tab_stop(true),
-                })
+        let window = crate::test_window(cx, WindowOptions::default(), |_, cx| {
+            cx.new(|cx| GroupHost {
+                expanded: false,
+                child_focus: cx.focus_handle().tab_stop(true),
             })
-            .unwrap()
         });
         let host = cx.read(|cx| window.entity(cx).unwrap());
         let mut visual = VisualTestContext::from_window(window.into(), cx);

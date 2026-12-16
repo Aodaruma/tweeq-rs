@@ -625,7 +625,7 @@ fn paint_boolean_overlay(
 ) {
     let painter = ui.ctx().layer_painter(LayerId::new(
         Order::Foreground,
-        egui::Id::new(("tweeq-boolean-overlay", id.as_u64())),
+        egui::Id::unique(("tweeq-boolean-overlay", id.as_u64())),
     ));
     let offset = theme.input_height * 1.05;
     let radius = theme.input_height * 0.32;

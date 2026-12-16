@@ -678,28 +678,26 @@ mod tests {
     #[test]
     fn divider_crossfades_without_changing_its_hit_width_or_split() {
         let cx = &mut TestAppContext::single();
-        let window = cx.update(|cx| {
-            cx.open_window(
-                WindowOptions {
-                    window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-                        point(px(0.), px(0.)),
-                        size(px(400.), px(300.)),
-                    ))),
-                    ..Default::default()
-                },
-                |window, cx| {
-                    cx.new(|cx| {
-                        PaneSplit::new(
-                            GroupAxis::Horizontal,
-                            |_| SplitSize::Percent(50.),
-                            window,
-                            cx,
-                        )
-                    })
-                },
-            )
-            .unwrap()
-        });
+        let window = crate::test_window(
+            cx,
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                    point(px(0.), px(0.)),
+                    size(px(400.), px(300.)),
+                ))),
+                ..Default::default()
+            },
+            |window, cx| {
+                cx.new(|cx| {
+                    PaneSplit::new(
+                        GroupAxis::Horizontal,
+                        |_| SplitSize::Percent(50.),
+                        window,
+                        cx,
+                    )
+                })
+            },
+        );
         let mut visual = VisualTestContext::from_window(window.into(), cx);
         visual.update(|window, _| window.activate_window());
         let opacity = |visual: &mut VisualTestContext| {
@@ -747,26 +745,19 @@ mod tests {
     fn vertical_divider_closes_once_on_release_capture_loss_or_escape() {
         let cx = &mut TestAppContext::single();
         for (normal_release, escape) in [(true, false), (false, false), (true, true)] {
-            let (window, events, _subscription) = cx.update(|cx| {
-                let options = WindowOptions {
-                    window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-                        point(px(0.), px(0.)),
-                        size(px(400.), px(400.)),
-                    ))),
-                    ..Default::default()
-                };
-                let window = cx
-                    .open_window(options, |window, cx| {
-                        cx.new(|cx| {
-                            PaneSplit::new(
-                                GroupAxis::Vertical,
-                                |_| SplitSize::Percent(50.),
-                                window,
-                                cx,
-                            )
-                        })
-                    })
-                    .unwrap();
+            let options = WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                    point(px(0.), px(0.)),
+                    size(px(400.), px(400.)),
+                ))),
+                ..Default::default()
+            };
+            let window = crate::test_window(cx, options, |window, cx| {
+                cx.new(|cx| {
+                    PaneSplit::new(GroupAxis::Vertical, |_| SplitSize::Percent(50.), window, cx)
+                })
+            });
+            let (events, _subscription) = cx.update(|cx| {
                 let pane = window.entity(cx).unwrap();
                 let events = cx.new(|_| Vec::new());
                 let subscription = events.update(cx, |_, cx| {
@@ -794,7 +785,7 @@ mod tests {
                         pane.preview(px(100.), px(400.), cx);
                     })
                     .unwrap();
-                (window, events, subscription)
+                (events, subscription)
             });
             let mut visual = VisualTestContext::from_window(window.into(), cx);
             visual.run_until_parked();

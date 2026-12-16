@@ -11,37 +11,22 @@ use tweeq_gpui::{
     PaneFloating, PaneModal, PaneZui, StyleProfile, TitleBar, TweeqApp, ViewTransform, ZuiEvent,
 };
 
+#[path = "../src/host_window.rs"]
+mod host_window;
+
 fn open<T: 'static>(
     cx: &mut TestAppContext,
     bounds: gpui::Size<Pixels>,
     build: impl FnOnce(&mut Window, &mut App) -> (Entity<ModalRoot>, T) + 'static,
 ) -> (VisualTestContext, Entity<ModalRoot>, T) {
-    let (handle, root, extras) = cx.update(|cx| {
-        let mut extras = None;
-        let build = |window: &mut Window, cx: &mut App| {
-            let (root, value) = build(window, cx);
-            extras = Some(value);
-            root
-        };
-        let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-                point(px(0.), px(0.)),
-                bounds,
-            ))),
-            ..Default::default()
-        };
-        #[cfg(feature = "kit")]
-        let (handle, root) = {
-            gpui_kit::init(cx);
-            gpui_kit::open_window(options, cx, build).unwrap()
-        };
-        #[cfg(not(feature = "kit"))]
-        let (handle, root) = {
-            let handle = cx.open_window(options, build).unwrap();
-            (handle.into(), handle.entity(cx).unwrap())
-        };
-        (handle, root, extras.unwrap())
-    });
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+            point(px(0.), px(0.)),
+            bounds,
+        ))),
+        ..Default::default()
+    };
+    let (handle, root, extras) = host_window::open_test_host(cx, options, build);
     let mut visible = VisualTestContext::from_window(handle, cx);
     visible.update(|window, cx| {
         window.activate_window();

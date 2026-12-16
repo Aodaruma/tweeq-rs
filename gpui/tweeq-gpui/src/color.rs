@@ -2035,28 +2035,26 @@ mod tests {
     #[test]
     fn themed_color_fits_full_alpha_and_picker_fields_and_keeps_the_ime_caret_in_the_hitbox() {
         let cx = &mut TestAppContext::single();
-        let handle = cx.update(|cx| {
-            cx.open_window(
-                WindowOptions {
-                    window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-                        point(px(0.), px(0.)),
-                        size(px(224.), px(480.)),
-                    ))),
-                    ..Default::default()
-                },
-                |window, cx| {
-                    cx.new(|cx| {
-                        Color::new(
-                            ParamId::from_static("layout-color"),
-                            |_| [0.62, 0.34, 0.25, 1.],
-                            window,
-                            cx,
-                        )
-                    })
-                },
-            )
-            .unwrap()
-        });
+        let handle = crate::test_window(
+            cx,
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                    point(px(0.), px(0.)),
+                    size(px(224.), px(480.)),
+                ))),
+                ..Default::default()
+            },
+            |window, cx| {
+                cx.new(|cx| {
+                    Color::new(
+                        ParamId::from_static("layout-color"),
+                        |_| [0.62, 0.34, 0.25, 1.],
+                        window,
+                        cx,
+                    )
+                })
+            },
+        );
         let color = cx.read(|cx| handle.entity(cx).unwrap());
         let mut visual = VisualTestContext::from_window(handle.into(), cx);
         let field_face: Hsla = rgb(0x5b347e).into();
@@ -2232,18 +2230,15 @@ mod tests {
     fn swatch_wheel_temporarily_highlights_hue_without_switching_sv_mode() {
         let cx = &mut TestAppContext::single();
         let rgba = hsva_to_rgba([0., 0.25, 0.5, 1.]);
-        let handle = cx.update(|cx| {
-            cx.open_window(WindowOptions::default(), |window, cx| {
-                cx.new(|cx| {
-                    Color::new(
-                        ParamId::from_static("swatch-wheel"),
-                        move |_| rgba,
-                        window,
-                        cx,
-                    )
-                })
+        let handle = crate::test_window(cx, WindowOptions::default(), move |window, cx| {
+            cx.new(|cx| {
+                Color::new(
+                    ParamId::from_static("swatch-wheel"),
+                    move |_| rgba,
+                    window,
+                    cx,
+                )
             })
-            .unwrap()
         });
         let color = cx.read(|cx| handle.entity(cx).unwrap());
         let mut visual = VisualTestContext::from_window(handle.into(), cx);

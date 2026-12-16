@@ -779,36 +779,36 @@ mod tests {
         width: Pixels,
     ) -> BooleanFixture {
         let value = Rc::new(Cell::new(false));
-        let (handle, control, events, subscription) = cx.update(|cx| {
-            let handle = cx
-                .open_window(WindowOptions::default(), |window, cx| {
-                    if kit {
-                        let mut style = StyleProfile::tweeq(NumberPalette::default());
-                        style.metrics.input_height = px(32.);
-                        style.metrics.checkbox = px(16.);
-                        style.metrics.switch_width = px(36.);
-                        style.metrics.switch_height = px(20.);
-                        StyleProfile::apply(window, cx, Some(style));
+        let handle = crate::test_window(cx, WindowOptions::default(), {
+            let value = value.clone();
+            move |window, cx| {
+                if kit {
+                    let mut style = StyleProfile::tweeq(NumberPalette::default());
+                    style.metrics.input_height = px(32.);
+                    style.metrics.checkbox = px(16.);
+                    style.metrics.switch_width = px(36.);
+                    style.metrics.switch_height = px(20.);
+                    StyleProfile::apply(window, cx, Some(style));
+                }
+                let control = cx.new(|cx| {
+                    let control = Boolean::new(
+                        ParamId::from_static("boolean-test"),
+                        "A long caption",
+                        kind,
+                        move |_| value.get(),
+                        window,
+                        cx,
+                    );
+                    if label {
+                        control
+                    } else {
+                        control.with_hidden_label()
                     }
-                    let control = cx.new(|cx| {
-                        let value = value.clone();
-                        let control = Boolean::new(
-                            ParamId::from_static("boolean-test"),
-                            "A long caption",
-                            kind,
-                            move |_| value.get(),
-                            window,
-                            cx,
-                        );
-                        if label {
-                            control
-                        } else {
-                            control.with_hidden_label()
-                        }
-                    });
-                    cx.new(|_| Harness { control, width })
-                })
-                .unwrap();
+                });
+                cx.new(|_| Harness { control, width })
+            }
+        });
+        let (control, events, subscription) = cx.update(|cx| {
             let control = handle.entity(cx).unwrap().read(cx).control.clone();
             let events = cx.new(|_| Vec::new());
             let subscription = events.update(cx, |_, cx| {
@@ -829,7 +829,7 @@ mod tests {
                     events.push(event.clone());
                 })
             });
-            (handle, control, events, subscription)
+            (control, events, subscription)
         });
         let mut visual = VisualTestContext::from_window(handle.into(), cx);
         visual.update(|window, cx| {

@@ -1,8 +1,9 @@
 # Tweeq — GPUI / GPUI Kit
 
 Windows x64 の実証用デモです。Visual Studio Build Tools の C++ ワークロード
-（MSVC、Windows SDK）と CMake が必要です。`gpui/` の Rust stable 1.100.1 と
-`Cargo.lock` を使います。ルートのワークスペースには参加しません。
+（MSVC、`fxc.exe` を含む Windows SDK）と CMake が必要です。公式の `gpui` と
+`gpui_platform` 0.3.0 を使い、Kit 版のみ GPUI Kit 1.0.0 を追加します。
+`gpui/` の Rust 1.100.1 と `Cargo.lock` を使います。ルートのワークスペースには参加しません。
 
 ```powershell
 cd gpui

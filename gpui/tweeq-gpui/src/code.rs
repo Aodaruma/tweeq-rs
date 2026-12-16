@@ -685,26 +685,28 @@ mod tests {
         read_only: bool,
         cx: &mut TestAppContext,
     ) -> (VisualTestContext, Entity<Code>, Entity<Host>, Subscription) {
-        let (window, code, host, events) = cx.update(|cx| {
-            let host = cx.new(|_| Host {
+        let host = cx.update(|cx| {
+            cx.new(|_| Host {
                 value: "old".into(),
                 ..Host::default()
-            });
-            let window = cx
-                .open_window(WindowOptions::default(), |window, cx| {
-                    let host = host.clone();
-                    cx.new(|cx| {
-                        Code::new(
-                            ParamId::from_static("code"),
-                            "Code",
-                            move |cx| host.read(cx).value.clone(),
-                            window,
-                            cx,
-                        )
-                        .with_read_only(read_only)
-                    })
+            })
+        });
+        let window = crate::test_window(cx, WindowOptions::default(), {
+            let host = host.clone();
+            move |window, cx| {
+                cx.new(|cx| {
+                    Code::new(
+                        ParamId::from_static("code"),
+                        "Code",
+                        move |cx| host.read(cx).value.clone(),
+                        window,
+                        cx,
+                    )
+                    .with_read_only(read_only)
                 })
-                .unwrap();
+            }
+        });
+        let (code, events) = cx.update(|cx| {
             let code = window.entity(cx).unwrap();
             let events = host.update(cx, |_, cx| {
                 cx.subscribe(&code, |host, _, event, _| {
@@ -718,7 +720,7 @@ mod tests {
                     host.events.push(event.clone());
                 })
             });
-            (window, code, host, events)
+            (code, events)
         });
         let mut visual = VisualTestContext::from_window(window.into(), cx);
         visual.update(|window, cx| {

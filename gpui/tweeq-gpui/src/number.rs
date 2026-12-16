@@ -1657,21 +1657,18 @@ mod tests {
     #[test]
     fn dial_hover_scales_only_the_paint_and_leaves_focus_and_value_unchanged() {
         let cx = &mut TestAppContext::single();
-        let handle = cx.update(|cx| {
-            cx.open_window(WindowOptions::default(), |window, cx| {
-                cx.new(|cx| {
-                    Number::new(
-                        ParamId::from_static("angle-hover"),
-                        "Angle",
-                        NumberConstraints::default(),
-                        |_| -720.,
-                        window,
-                        cx,
-                    )
-                    .with_angle_dial(45.)
-                })
+        let handle = crate::test_window(cx, WindowOptions::default(), |window, cx| {
+            cx.new(|cx| {
+                Number::new(
+                    ParamId::from_static("angle-hover"),
+                    "Angle",
+                    NumberConstraints::default(),
+                    |_| -720.,
+                    window,
+                    cx,
+                )
+                .with_angle_dial(45.)
             })
-            .unwrap()
         });
         let number = cx.read(|cx| handle.entity(cx).unwrap());
         let mut visual = VisualTestContext::from_window(handle.into(), cx);
@@ -1725,20 +1722,17 @@ mod tests {
     fn number_field_tweens_tweeq_focus_and_hover_but_keeps_host_focus_immediate() {
         let cx = &mut TestAppContext::single();
         let palette = NumberPalette::default();
-        let handle = cx.update(|cx| {
-            cx.open_window(WindowOptions::default(), |window, cx| {
-                cx.new(|cx| {
-                    Number::new(
-                        ParamId::from_static("number-hover"),
-                        "Number",
-                        NumberConstraints::default(),
-                        |_| 10.,
-                        window,
-                        cx,
-                    )
-                })
+        let handle = crate::test_window(cx, WindowOptions::default(), |window, cx| {
+            cx.new(|cx| {
+                Number::new(
+                    ParamId::from_static("number-hover"),
+                    "Number",
+                    NumberConstraints::default(),
+                    |_| 10.,
+                    window,
+                    cx,
+                )
             })
-            .unwrap()
         });
         let number = cx.read(|cx| handle.entity(cx).unwrap());
         let mut visual = VisualTestContext::from_window(handle.into(), cx);
@@ -1817,29 +1811,31 @@ mod tests {
             }
         }
         let cx = &mut TestAppContext::single();
-        let (window, number, host, _subscription) = cx.update(|cx| {
-            let host = cx.new(|_| Host {
+        let host = cx.update(|cx| {
+            cx.new(|_| Host {
                 value: 10.,
                 ..Default::default()
-            });
-            let window = cx
-                .open_window(WindowOptions::default(), |window, cx| {
-                    let host = host.clone();
-                    cx.new(|cx| {
-                        Number::new(
-                            ParamId::from_static("raw-failure"),
-                            "Raw failure",
-                            NumberConstraints {
-                                step: Some(1.),
-                                ..Default::default()
-                            },
-                            move |cx| host.read(cx).value,
-                            window,
-                            cx,
-                        )
-                    })
+            })
+        });
+        let window = crate::test_window(cx, WindowOptions::default(), {
+            let host = host.clone();
+            move |window, cx| {
+                cx.new(|cx| {
+                    Number::new(
+                        ParamId::from_static("raw-failure"),
+                        "Raw failure",
+                        NumberConstraints {
+                            step: Some(1.),
+                            ..Default::default()
+                        },
+                        move |cx| host.read(cx).value,
+                        window,
+                        cx,
+                    )
                 })
-                .unwrap();
+            }
+        });
+        let (number, _subscription) = cx.update(|cx| {
             let number = window.entity(cx).unwrap();
             let subscription = host.update(cx, |_, cx| {
                 cx.subscribe(&number, |host, _, event, _| match event {
@@ -1888,7 +1884,7 @@ mod tests {
                     });
                 })
                 .unwrap();
-            (window, number, host, subscription)
+            (number, subscription)
         });
         cx.read(|cx| assert_ne!(host.read(cx).value, 10.));
         let mut visual = VisualTestContext::from_window(window.into(), cx);

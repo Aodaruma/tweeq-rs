@@ -530,8 +530,9 @@ mod tests {
                 border: rgb(0xc02384).into(),
                 ..NumberPalette::default()
             };
-            let window = cx.update(|cx| {
-                cx.open_window(WindowOptions::default(), |window, cx| {
+            let window = crate::test_window(cx, WindowOptions::default(), {
+                let clicks = clicks.clone();
+                move |window, cx| {
                     window.activate_window();
                     if hosted {
                         let mut profile = crate::StyleProfile::tweeq(palette);
@@ -540,12 +541,8 @@ mod tests {
                         crate::StyleProfile::apply(window, cx, Some(profile));
                     }
                     let layer = cx.new(|cx| TooltipLayer::new(palette, window, cx));
-                    cx.new(|_| TooltipFixture {
-                        layer,
-                        clicks: clicks.clone(),
-                    })
-                })
-                .unwrap()
+                    cx.new(|_| TooltipFixture { layer, clicks })
+                }
             });
             let layer = cx.update(|cx| window.entity(cx).unwrap().read(cx).layer.clone());
             let mut visual = VisualTestContext::from_window(window.into(), cx);

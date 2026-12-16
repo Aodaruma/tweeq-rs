@@ -377,7 +377,7 @@ impl<'a> Number<'a> {
             let edit = TextEdit::singleline(&mut state.buffer)
                 .id_source(("tweeq-number-edit", self.id.as_u64()))
                 .font(FontId::new(12.0, FontFamily::Monospace))
-                .horizontal_align(egui::Align::Center)
+                .align(Align2::CENTER_TOP)
                 .frame(egui::Frame::NONE)
                 .margin(Vec2::new(5.0, 3.0));
             let edit_response = ui.put(rect, edit);

@@ -31,8 +31,11 @@ mod modal_examples;
 use modal_examples::ModalExamples;
 #[path = "app_examples.rs"]
 mod app_examples;
+#[path = "host_window.rs"]
+mod host_window;
 #[path = "public_examples.rs"]
 mod public_examples;
+use host_window::open_host_window;
 
 const HOST: &str = if cfg!(feature = "kit") {
     "GPUI Kit"
@@ -77,30 +80,22 @@ pub(crate) fn run(configure_input: Option<fn(&mut App)>, verify_a11y: Option<Ver
                 }),
                 ..Default::default()
             };
-            #[cfg(feature = "kit")]
-            let (handle, root) = gpui_kit::open_window(options, cx, |window, cx| {
+            let opening = open_host_window(options, cx, move |window, cx| {
                 gallery(window, check_capture, verify_a11y.is_some(), cx).0
+            });
+            cx.spawn(async move |cx| {
+                let (handle, root) = opening.await.expect("open gallery window");
+                cx.update(|cx| {
+                    if let Some(verify) = verify_a11y {
+                        handle
+                            .update(cx, |_, window, cx| verify(&root, window, cx))
+                            .expect("verify a11y");
+                    } else {
+                        cx.activate(true);
+                    }
+                });
             })
-            .expect("open GPUI Kit window");
-            #[cfg(not(feature = "kit"))]
-            let (handle, root) = {
-                let handle = cx
-                    .open_window(options, |window, cx| {
-                        gallery(window, check_capture, verify_a11y.is_some(), cx).0
-                    })
-                    .expect("open GPUI window");
-                (
-                    gpui::AnyWindowHandle::from(handle),
-                    handle.entity(cx).expect("gallery root"),
-                )
-            };
-            if let Some(verify) = verify_a11y {
-                handle
-                    .update(cx, |_, window, cx| verify(&root, window, cx))
-                    .expect("verify a11y");
-            } else {
-                cx.activate(true);
-            }
+            .detach();
         });
 }
 
@@ -3000,13 +2995,10 @@ mod gallery_actions {
         use gpui_kit::component::ThemeToken;
 
         let cx = &mut TestAppContext::single();
-        let (handle, panel) = cx.update(|cx| {
-            gpui_kit::init(cx);
-            gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
-                cx.new(|cx| Panel::new(window, false, cx))
-            })
-            .unwrap()
-        });
+        let (handle, panel, ()) =
+            host_window::open_test_host(cx, WindowOptions::default(), |window, cx| {
+                (cx.new(|cx| Panel::new(window, false, cx)), ())
+            });
         let mut visual = VisualTestContext::from_window(handle, cx);
         let gradient = linear_gradient(
             90.,
@@ -3099,25 +3091,15 @@ mod gallery_actions {
     #[test]
     fn shuffle_rows_click_and_replay_their_own_history() {
         let cx = &mut TestAppContext::single();
-        let (handle, gallery) = cx.update(|cx| {
-            let options = WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-                    point(px(0.), px(0.)),
-                    size(px(480.), px(600.)),
-                ))),
-                ..Default::default()
-            };
-            let build = |window: &mut Window, cx: &mut App| cx.new(|cx| Advanced::new(window, cx));
-            #[cfg(feature = "kit")]
-            {
-                gpui_kit::init(cx);
-                gpui_kit::open_window(options, cx, build).unwrap()
-            }
-            #[cfg(not(feature = "kit"))]
-            {
-                let handle = cx.open_window(options, build).unwrap();
-                (handle.into(), handle.entity(cx).unwrap())
-            }
+        let options = WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                point(px(0.), px(0.)),
+                size(px(480.), px(600.)),
+            ))),
+            ..Default::default()
+        };
+        let (handle, gallery, ()) = host_window::open_test_host(cx, options, |window, cx| {
+            (cx.new(|cx| Advanced::new(window, cx)), ())
         });
         let mut window = VisualTestContext::from_window(handle, cx);
         let (dice, history) = window.update(|window, cx| {

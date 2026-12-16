@@ -483,11 +483,8 @@ mod tests {
     #[test]
     fn same_button_keeps_bounds_focus_and_clicks_and_stops_scheduling() {
         let cx = &mut TestAppContext::single();
-        let handle = cx.update(|cx| {
-            cx.open_window(WindowOptions::default(), |_, cx| {
-                cx.new(|_| Example::default())
-            })
-            .unwrap()
+        let handle = crate::test_window(cx, WindowOptions::default(), |_, cx| {
+            cx.new(|_| Example::default())
         });
         let mut visual = VisualTestContext::from_window(handle.into(), cx);
         visual.update(|window, cx| window.draw(cx).clear(cx));

@@ -11,7 +11,7 @@ fn background(token: ThemeToken, color: Hsla) -> Background {
     }
 }
 
-/// Read a Kit 0.12 host's theme without installing or modifying it.
+/// Read a Kit host's theme without installing or modifying it.
 pub fn kit_profile(theme: &Theme, rem: Pixels) -> StyleProfile {
     let semantic = theme.semantic_tokens();
     let colors = &theme.tokens;

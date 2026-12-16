@@ -431,33 +431,17 @@ mod tests {
         height: f32,
         page: GalleryPage,
     ) -> (VisualTestContext, Entity<AppExamples>, Entity<ModalRoot>) {
-        let (handle, host, root) = cx.update(|cx| {
-            let options = WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-                    point(px(0.), px(0.)),
-                    size(px(width), px(height)),
-                ))),
-                ..Default::default()
-            };
-            let mut host = None;
-            let build = |window: &mut Window, cx: &mut App| {
-                let (root, gallery) =
-                    super::super::gallery(window, false, page == GalleryPage::Components, cx);
-                host = Some(gallery);
-                root
-            };
-            #[cfg(feature = "kit")]
-            let (handle, root) = {
-                gpui_kit::init(cx);
-                gpui_kit::open_window(options, cx, build).unwrap()
-            };
-            #[cfg(not(feature = "kit"))]
-            let (handle, root) = {
-                let handle = cx.open_window(options, build).unwrap();
-                (handle.into(), handle.entity(cx).unwrap())
-            };
-            (handle, host.unwrap(), root)
-        });
+        let options = WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                point(px(0.), px(0.)),
+                size(px(width), px(height)),
+            ))),
+            ..Default::default()
+        };
+        let (handle, root, host) =
+            super::super::host_window::open_test_host(cx, options, move |window, cx| {
+                super::super::gallery(window, false, page == GalleryPage::Components, cx)
+            });
         let mut view = VisualTestContext::from_window(handle, cx);
         view.update(|window, _| window.activate_window());
         view.run_until_parked();

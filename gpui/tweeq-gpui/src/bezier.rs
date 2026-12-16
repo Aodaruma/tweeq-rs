@@ -657,26 +657,23 @@ mod tests {
                 border: rgb(0xc02384).into(),
                 ..NumberPalette::default()
             };
-            let window = cx.update(|cx| {
-                cx.open_window(WindowOptions::default(), |window, cx| {
-                    window.activate_window();
-                    if hosted {
-                        let mut style = StyleProfile::tweeq(palette);
-                        style.metrics.button_height = px(32.);
-                        StyleProfile::apply(window, cx, Some(style));
-                    }
-                    cx.new(|cx| {
-                        let mut curve = CubicBezier::new(
-                            ParamId::from_static("bezier-motion"),
-                            |_| START,
-                            window,
-                            cx,
-                        );
-                        curve.palette = palette;
-                        curve
-                    })
+            let window = crate::test_window(cx, WindowOptions::default(), move |window, cx| {
+                window.activate_window();
+                if hosted {
+                    let mut style = StyleProfile::tweeq(palette);
+                    style.metrics.button_height = px(32.);
+                    StyleProfile::apply(window, cx, Some(style));
+                }
+                cx.new(|cx| {
+                    let mut curve = CubicBezier::new(
+                        ParamId::from_static("bezier-motion"),
+                        |_| START,
+                        window,
+                        cx,
+                    );
+                    curve.palette = palette;
+                    curve
                 })
-                .unwrap()
             });
             let curve = cx.update(|cx| window.entity(cx).unwrap());
             let mut visual = VisualTestContext::from_window(window.into(), cx);

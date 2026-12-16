@@ -665,33 +665,35 @@ mod tests {
         const VISIBLE: ParamId = ParamId::from_static("visible");
         const NAME: ParamId = ParamId::from_static("name");
         let cx = &mut TestAppContext::single();
-        let (window, view, model, events, _subscription) = cx.update(|cx| {
-            let model = cx.new(|_| {
+        let model = cx.update(|cx| {
+            cx.new(|_| {
                 BTreeMap::from([
                     (VISIBLE, ParamValue::Boolean(false)),
                     (NAME, ParamValue::String("other".into())),
                 ])
-            });
-            let window = cx
-                .open_window(WindowOptions::default(), |window, cx| {
-                    let model = model.clone();
-                    cx.new(|cx| {
-                        Complex::new(
-                            [
-                                ComplexField::new(NAME, "Name", ComplexInput::String),
-                                ComplexField::new(
-                                    VISIBLE,
-                                    "Visible",
-                                    ComplexInput::Boolean(BooleanKind::Checkbox),
-                                ),
-                            ],
-                            move |id, cx| model.read(cx).get(&id).cloned(),
-                            window,
-                            cx,
-                        )
-                    })
+            })
+        });
+        let window = crate::test_window(cx, WindowOptions::default(), {
+            let model = model.clone();
+            move |window, cx| {
+                cx.new(|cx| {
+                    Complex::new(
+                        [
+                            ComplexField::new(NAME, "Name", ComplexInput::String),
+                            ComplexField::new(
+                                VISIBLE,
+                                "Visible",
+                                ComplexInput::Boolean(BooleanKind::Checkbox),
+                            ),
+                        ],
+                        move |id, cx| model.read(cx).get(&id).cloned(),
+                        window,
+                        cx,
+                    )
                 })
-                .unwrap();
+            }
+        });
+        let (view, events, _subscription) = cx.update(|cx| {
             let view = window.entity(cx).unwrap();
             let events = cx.new(|_| Vec::new());
             let subscription = events.update(cx, |_, cx| {
@@ -703,7 +705,7 @@ mod tests {
                     events.push(edit.clone());
                 })
             });
-            (window, view, model, events, subscription)
+            (view, events, subscription)
         });
         let mut visual = VisualTestContext::from_window(window.into(), cx);
         let name_focus = visual.update(|window, cx| {
